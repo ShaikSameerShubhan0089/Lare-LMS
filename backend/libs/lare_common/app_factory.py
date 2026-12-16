@@ -13,7 +13,7 @@ from typing import Callable, Iterable
 from flask import Flask, Blueprint, g, jsonify, request
 from flask_cors import CORS
 
-from .config import BaseConfig
+from .config import BaseConfig, assert_production_safe
 from .errors import register_error_handlers
 
 
@@ -54,6 +54,7 @@ def create_app(
     *,
     ready_check: Callable[[], bool] | None = None,
 ) -> Flask:
+    assert_production_safe(config)
     app = Flask(config.SERVICE_NAME)
     app.config["LARE"] = config
 

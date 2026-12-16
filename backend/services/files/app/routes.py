@@ -4,6 +4,8 @@ Upload/download endpoints are authenticated by the signed token itself (the
 pre-signed URL model), so they don't require a platform JWT."""
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from flask import Blueprint, Response, current_app, request
 from pydantic import ValidationError
 
@@ -67,9 +69,14 @@ def download_url(file_id):
 def download(token):
     with _db().session() as s:
         data, mime, filename = _svc().read_download(s, token)
-    headers = {}
+    headers = {"X-Content-Type-Options": "nosniff"}
     if filename:
-        headers["Content-Disposition"] = f"attachment; filename={filename}"
+        # Quoted ASCII fallback + RFC 5987 UTF-8 form; never raw user input in a
+        # header (quotes / CR-LF could break or inject header fields).
+        ascii_name = "".join(c if c.isascii() and c.isprintable() and c not in '"\\' else "_"
+                             for c in filename)[:150] or "download"
+        headers["Content-Disposition"] = (
+            f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(filename[:150])}')
     return Response(data, mimetype=mime, headers=headers)
 
 

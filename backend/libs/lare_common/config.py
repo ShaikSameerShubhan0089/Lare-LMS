@@ -61,7 +61,7 @@ class BaseConfig:
     # 4h access token so a full exam/drive session never expires mid-use (a
     # 15-min token forced a refresh every few minutes — one flaky refresh over a
     # tunnel would bounce the student to login mid-exam). Refresh token = 7 days.
-    ACCESS_TOKEN_TTL_MIN: int = _int("ACCESS_TOKEN_TTL_MIN", 240)
+    ACCESS_TOKEN_TTL_MIN: int = _int("ACCESS_TOKEN_TTL_MIN", 30)
     REFRESH_TOKEN_TTL_DAYS: int = _int("REFRESH_TOKEN_TTL_DAYS", 7)
 
     # Passwords / lockout
@@ -92,6 +92,16 @@ class BaseConfig:
     INTERNAL_JWT_SECRET: str = os.getenv("INTERNAL_JWT_SECRET", "dev-internal-secret-change-me")
     INTERNAL_TOKEN_TTL_SEC: int = _int("INTERNAL_TOKEN_TTL_SEC", 60)
 
+    # Signs the user-held LMS/Drive Access-ID grants (X-Access-Grant). Kept
+    # separate from INTERNAL_JWT_SECRET, which must never sit in a browser's
+    # trust path. Falls back to it only outside production (see the startup
+    # check in app_factory), so existing dev setups keep working.
+    ACCESS_GRANT_SECRET: str = os.getenv("ACCESS_GRANT_SECRET", "")
+
+    @property
+    def access_grant_secret(self) -> str:
+        return self.ACCESS_GRANT_SECRET or self.INTERNAL_JWT_SECRET
+
     @property
     def signing_key(self) -> str:
         return self.JWT_PRIVATE_KEY if self.JWT_ALG.startswith("RS") else self.JWT_SECRET
@@ -99,3 +109,53 @@ class BaseConfig:
     @property
     def verify_key(self) -> str:
         return self.JWT_PUBLIC_KEY if self.JWT_ALG.startswith("RS") else self.JWT_SECRET
+
+
+# ---------------------------------------------------------------------------
+# Production safety check
+# ---------------------------------------------------------------------------
+_DEV_DEFAULTS = {"dev-insecure-change-me", "dev-internal-secret-change-me", ""}
+_MIN_SECRET_LEN = 32
+
+
+def production_problems(cfg: BaseConfig) -> list[str]:
+    """Return every unsafe setting for a production process (empty = safe).
+
+    Every value checked here has a convenient dev default that silently
+    weakens production if the variable is simply missing.
+    """
+    if cfg.ENV != "production":
+        return []
+    problems: list[str] = []
+
+    def weak(v: str | None) -> bool:
+        return (v or "") in _DEV_DEFAULTS or len(v or "") < _MIN_SECRET_LEN or "CHANGE_ME" in (v or "")
+
+    if cfg.DEBUG:
+        problems.append("DEBUG is on (it returns OTP and reset codes in API responses); set DEBUG=false")
+    if cfg.JWT_ALG.startswith("RS") and not cfg.JWT_PUBLIC_KEY:
+        problems.append("JWT_ALG=RS256 but no JWT_PUBLIC_KEY / JWT_PUBLIC_KEY_FILE")
+    # Checked even under RS256: the files service signs its pre-signed
+    # upload/download links with JWT_SECRET.
+    if weak(cfg.JWT_SECRET):
+        problems.append(f"JWT_SECRET is a default or shorter than {_MIN_SECRET_LEN} chars")
+    if weak(cfg.INTERNAL_JWT_SECRET):
+        problems.append(f"INTERNAL_JWT_SECRET is a default or shorter than {_MIN_SECRET_LEN} chars")
+    if weak(cfg.ACCESS_GRANT_SECRET):
+        problems.append(f"ACCESS_GRANT_SECRET is unset, a placeholder or shorter than {_MIN_SECRET_LEN} chars")
+    elif cfg.ACCESS_GRANT_SECRET == cfg.INTERNAL_JWT_SECRET:
+        problems.append("ACCESS_GRANT_SECRET must differ from INTERNAL_JWT_SECRET")
+    if "*" in cfg.CORS_ORIGINS:
+        problems.append("CORS_ORIGINS=* (with credentials); list your site origin(s)")
+    if cfg.DATABASE_URL.startswith("sqlite"):
+        problems.append("DATABASE_URL is SQLite; point it at Postgres")
+    return problems
+
+
+def assert_production_safe(cfg: BaseConfig) -> None:
+    """Refuse to start a production process with unsafe settings."""
+    problems = production_problems(cfg)
+    if problems:
+        raise RuntimeError(
+            f"[{cfg.SERVICE_NAME}] refusing to start with APP_ENV=production:\n  - "
+            + "\n  - ".join(problems))

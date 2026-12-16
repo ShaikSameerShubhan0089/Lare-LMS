@@ -6,14 +6,13 @@ from lare_common.db import Database
 from .config import FilesConfig
 from .routes import bp
 from .service import FilesService
-from .storage import LocalStorage
+from .storage import build_storage
 
 
 def build_app():
     cfg = FilesConfig()
     db = Database(cfg.DATABASE_URL, echo=cfg.SQL_ECHO, schema=cfg.DB_SCHEMA)
-    # 'local' dev backend; production swaps in SupabaseStorage.
-    storage = LocalStorage(cfg.STORAGE_DIR)
+    storage = build_storage(cfg)  # STORAGE_BACKEND=local | s3
 
     def ready() -> bool:
         try:

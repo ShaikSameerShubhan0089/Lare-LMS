@@ -1,8 +1,8 @@
 """Production-capable WSGI serving for `manage.py serve`.
 
 Prefers a real WSGI server so a service can handle real concurrency:
-  * Linux production → Gunicorn (via ``deploy/gunicorn.conf.py``), started by
-    systemd/Procfile, not this helper.
+  * Linux production → Gunicorn (``backend/deploy/gunicorn.monolith.py``), started by
+    the lare-app systemd unit, not this helper.
   * Everywhere else (Windows dev, single-process prod) → **waitress**, a pure-
     Python multithreaded WSGI server. Falls back to Flask's threaded dev server
     only if waitress is missing.
@@ -20,6 +20,9 @@ log = logging.getLogger("lare-serve")
 
 
 def serve(app, *, host: str = "127.0.0.1", port: int = 8000) -> None:
+    # BIND_HOST overrides the loopback default, e.g. 0.0.0.0 inside a container
+    # where nginx / the app connect from another container.
+    host = os.getenv("BIND_HOST", host)
     threads = int(os.getenv("WEB_THREADS", "16"))
     try:
         from waitress import serve as waitress_serve

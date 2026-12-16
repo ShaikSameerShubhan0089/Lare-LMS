@@ -11,10 +11,8 @@ Four complete LARE Learn features (all local; nothing pushed or deployed):
 
 ## Deploy
 ```bash
-# 1. New tables (wallet_credentials, drill_sessions, teach_sessions, generated_lessons)
-cd backend/services/assessment && python manage.py init-db
-# 2. New column (assessment_items.difficulty) — init-db does not alter columns
-psql "$DATABASE_URL" -f backend/migrations/intelligence_features.sql
+# Schema: nothing to run by hand. init-db (run on every deploy) creates the
+# tables, columns and indexes; see backend/migrations/README.md.
 # 3. Frontend
 cd frontend && npm run build
 # 4. Restart

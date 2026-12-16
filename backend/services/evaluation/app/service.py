@@ -8,6 +8,9 @@ by bumping the version."""
 from __future__ import annotations
 
 import logging
+import socket
+import time
+import urllib.error
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -36,6 +39,20 @@ def _attempted(resp) -> bool:
     return bool(str(resp).strip())
 
 # East-west client to the Coding service for running submissions during grading.
+def _retryable(exc: Exception) -> bool:
+    """Retry only when the code never ran to completion on the runner's side:
+    runner unreachable, or it answered 503 (queue full) / 502 / 504. A timeout
+    waiting for the answer means the code DID run; re-running it 3x only
+    triples the load at exactly the moment the runner is overloaded."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code in (502, 503, 504)
+    if isinstance(exc, (TimeoutError, socket.timeout)):
+        return False
+    if isinstance(exc, urllib.error.URLError):
+        return not isinstance(exc.reason, (TimeoutError, socket.timeout))
+    return False
+
+
 _CODE = ServiceClient("drive-evaluation", default_roles=["company_admin"], timeout=90)
 # East-west client to the Question Bank — resolves question IDs to topic tags for
 # the Cognitive Twin skill profile.
@@ -106,6 +123,10 @@ class EvaluationService:
                 return int(d.get("passed", 0)), int(d.get("total", len(cases))), False
             except Exception as exc:  # noqa: BLE001 — transient/system failure
                 log.warning("coding run attempt %d/%d failed: %s", i + 1, attempts, exc)
+                if not _retryable(exc):
+                    break  # e.g. our own read timed out: re-running would just
+                           # burn the same CPU again; hold for manual review.
+                time.sleep(2 * (i + 1))  # brief backoff: runner busy / restarting
         return 0, len(cases), True
 
     def _grade_coding(self, item: dict, response) -> dict:

@@ -1,17 +1,5 @@
-<#  health.ps1 — poll every service /health and the gateway aggregate. #>
-$root = $PSScriptRoot
-Get-Content (Join-Path $root "services.txt") | ForEach-Object {
-  $line = $_.Trim()
-  if ($line -and -not $line.StartsWith("#")) {
-    $p = $line -split "\t"
-    if ($p.Count -ge 3) {
-      $name = $p[0]; $port = $p[2]
-      try {
-        $r = Invoke-RestMethod -Uri "http://127.0.0.1:$port/health" -TimeoutSec 2
-        Write-Host ("  {0,-16} :{1}  {2}" -f $name, $port, $r.status) -ForegroundColor Green
-      } catch {
-        Write-Host ("  {0,-16} :{1}  DOWN" -f $name, $port) -ForegroundColor Red
-      }
-    }
-  }
+# Health of the two local processes.
+foreach ($s in @(@{n="app"; u="http://127.0.0.1:8000/health"}, @{n="coding"; u="http://127.0.0.1:8016/health"})) {
+  try { $r = Invoke-RestMethod $s.u -TimeoutSec 3; Write-Host ("  {0,-7} ok" -f $s.n) -ForegroundColor Green }
+  catch { Write-Host ("  {0,-7} DOWN" -f $s.n) -ForegroundColor Red }
 }

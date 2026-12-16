@@ -32,6 +32,26 @@ def _utcnow() -> datetime:
     return datetime.now(tz=timezone.utc)
 
 
+# Passwordless Drive sessions may only ever be minted for plain candidates. An
+# account holding any other role (recruiter, admin, ...) must sign in normally.
+_DRIVE_ALLOWED_ROLES = {"student"}
+
+# Brute-force cap on 6-digit codes: attempts per user per window.
+_OTP_MAX_ATTEMPTS = 5
+_OTP_WINDOW_SEC = 15 * 60
+_otp_limiter = None
+
+
+def _limiter():
+    global _otp_limiter
+    if _otp_limiter is None:
+        import os
+
+        from lare_common.redis_helper import RateLimiter
+        _otp_limiter = RateLimiter(os.getenv("REDIS_URL", ""))
+    return _otp_limiter
+
+
 class AuthService:
     def __init__(self, cfg: AuthConfig):
         self.cfg = cfg
@@ -152,28 +172,54 @@ class AuthService:
         s.flush()
         return user
 
-    def mint_drive_token(self, s: Session, email: str, full_name: str | None) -> dict:
-        """Passwordless identity for Drive campus registration. Get-or-create a
-        student account by email and issue tokens — the Student ID is the returning
-        credential, so there is no password. Reuses the platform JWT so the exam /
-        proctor / evaluation services accept the session unchanged."""
+    def _is_candidate_only(self, s: Session, user: User) -> bool:
+        return set(self._role_names(s, user)) <= _DRIVE_ALLOWED_ROLES
+
+    def _check_otp_attempts(self, user_id: str) -> None:
+        allowed, _ = _limiter().hit(f"otp-try:{user_id}", _OTP_MAX_ATTEMPTS, _OTP_WINDOW_SEC)
+        if not allowed:
+            raise TooManyRequests("Too many code attempts. Wait 15 minutes and try again.",
+                                  code="otp_attempts_exceeded")
+
+    def issue_drive_otp(self, s: Session, email: str, full_name: str | None) -> str | None:
+        """Step 1 of passwordless Drive sign-in: email a 6-digit code.
+
+        Get-or-creates the Hire candidate account (unverified until the code is
+        used). Returns None, without sending, for an account that holds any
+        non-candidate role: staff must use the normal login."""
         email = email.lower().strip()
-        # Campus Drive registration is a LARE Hire account (passwordless, Student-ID).
         user = s.execute(
             select(User).where(User.email == email, User.product == "hire")
         ).scalar_one_or_none()
         if user is None:
             user = User(
                 id=new_id(), email=email, product="hire",
-                # Random unusable password — this account only logs in via Student ID.
+                # Random unusable password — this account signs in by emailed code.
                 password_hash=hash_password(secrets.token_urlsafe(24),
                                             rounds=self.cfg.BCRYPT_ROUNDS),
                 full_name=full_name, tenant_id=self.cfg.DEFAULT_TENANT_ID,
-                email_verified=True, status="active",
+                email_verified=False, status="active",
             )
             s.add(user)
             s.flush()
-        elif full_name and not user.full_name:
+        elif not self._is_candidate_only(s, user):
+            return None
+        return self._issue_verification(s, user, "drive_otp", ttl_min=10, numeric=True)
+
+    def mint_drive_token(self, s: Session, email: str, full_name: str | None,
+                         code: str) -> dict:
+        """Step 2: exchange the emailed code for a Drive session. Proves the caller
+        owns the mailbox; never issues a session to a staff account."""
+        email = email.lower().strip()
+        user = s.execute(
+            select(User).where(User.email == email, User.product == "hire")
+        ).scalar_one_or_none()
+        if user is None or not self._is_candidate_only(s, user):
+            raise Unauthorized("Invalid or expired code", code="invalid_token")
+        self._check_otp_attempts(user.id)
+        self._consume_verification(s, "drive_otp", (code or "").strip(), user_id=user.id)
+        user.email_verified = True
+        if full_name and not user.full_name:
             user.full_name = full_name
         self.assign_role(s, user.id, "student", None)
         s.flush()
@@ -321,6 +367,7 @@ class AuthService:
         ).scalar_one_or_none()
         if not user:
             raise Unauthorized("Invalid credentials", code="invalid_credentials")
+        self._check_otp_attempts(user.id)
         self._consume_verification(s, "otp", code, user_id=user.id)
         return self._issue_tokens(s, user, device)
 

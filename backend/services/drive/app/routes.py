@@ -27,7 +27,7 @@ DRIVE_GRANT_TTL = 12 * 3600
 
 def _mint_drive_grant(user_id: str, drive_id: str) -> str:
     now = int(time.time())
-    secret = current_app.config["LARE"].INTERNAL_JWT_SECRET
+    secret = current_app.config["LARE"].access_grant_secret
     return jwt.encode({"sub": user_id, "drive_id": drive_id, "scope": "drive_access",
                        "iat": now, "exp": now + DRIVE_GRANT_TTL}, secret, algorithm="HS256")
 

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./lib/auth.jsx";
 import { accessGrant } from "./lib/api.js";
@@ -5,51 +6,50 @@ import AccessGate from "./pages/AccessGate.jsx";
 import DriveAccessGate from "./pages/DriveAccessGate.jsx";
 import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
-import Register from "./pages/Register.jsx";
-import ForgotPassword from "./pages/ForgotPassword.jsx";
-import AttendDrive from "./pages/AttendDrive.jsx";
-import Settings from "./pages/Settings.jsx";
-import Dashboard from "./pages/Dashboard.jsx";
-import MyLearning from "./pages/MyLearning.jsx";
-import Achievements from "./pages/Achievements.jsx";
-import ExamPortal from "./pages/ExamPortal.jsx";
-import Drives from "./pages/Drives.jsx";
-import SkillMap from "./pages/SkillMap.jsx";
-import CodingPractice from "./pages/CodingPractice.jsx";
-import CareerReadiness from "./pages/CareerReadiness.jsx";
-import MatchedOpportunities from "./pages/MatchedOpportunities.jsx";
-import KeepSharp from "./pages/KeepSharp.jsx";
-import Wallet from "./pages/Wallet.jsx";
-import WalletVerify from "./pages/WalletVerify.jsx";
-import CertificateVerify from "./pages/CertificateVerify.jsx";
-import AdaptiveDrill from "./pages/AdaptiveDrill.jsx";
-import PeerMesh from "./pages/PeerMesh.jsx";
-import Lessons from "./pages/Lessons.jsx";
-import PracticeWorlds from "./pages/PracticeWorlds.jsx";
-import LessonViewer from "./pages/LessonViewer.jsx";
-import Notifications from "./pages/Notifications.jsx";
-import Profile from "./pages/Profile.jsx";
-import LearnProfile from "./pages/LearnProfile.jsx";
-import RecruiterDrives from "./pages/recruiter/RecruiterDrives.jsx";
-import DriveConsole from "./pages/recruiter/DriveConsole.jsx";
-import QuestionBank from "./pages/recruiter/QuestionBank.jsx";
-import DriveAccessCodes from "./pages/recruiter/DriveAccessCodes.jsx";
-import Assessments from "./pages/Assessments.jsx";
-import Certificates from "./pages/Certificates.jsx";
-import Tutor from "./pages/Tutor.jsx";
-import AdminConsole from "./pages/admin/AdminConsole.jsx";
-import CurriculumStudio from "./pages/admin/CurriculumStudio.jsx";
-import TrainerConsole from "./pages/admin/TrainerConsole.jsx";
-import AccessCodes from "./pages/admin/AccessCodes.jsx";
-import RolesPermissions from "./pages/admin/RolesPermissions.jsx";
-import UserManagement from "./pages/admin/UserManagement.jsx";
-import AnalyticsExplorer from "./pages/admin/AnalyticsExplorer.jsx";
-import AuditLog from "./pages/admin/AuditLog.jsx";
-import StudentHome from "./pages/StudentHome.jsx";
-import ContentStudio from "./pages/admin/ContentStudio.jsx";
-import CourseBuilder from "./pages/admin/CourseBuilder.jsx";
-import PlacementAnalytics from "./pages/admin/PlacementAnalytics.jsx";
+const Register = lazy(() => import("./pages/Register.jsx"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword.jsx"));
+const AttendDrive = lazy(() => import("./pages/AttendDrive.jsx"));
+const Settings = lazy(() => import("./pages/Settings.jsx"));
+const Dashboard = lazy(() => import("./pages/Dashboard.jsx"));
+const MyLearning = lazy(() => import("./pages/MyLearning.jsx"));
+const Achievements = lazy(() => import("./pages/Achievements.jsx"));
+const ExamPortal = lazy(() => import("./pages/ExamPortal.jsx"));
+const Drives = lazy(() => import("./pages/Drives.jsx"));
+const SkillMap = lazy(() => import("./pages/SkillMap.jsx"));
+const CodingPractice = lazy(() => import("./pages/CodingPractice.jsx"));
+const CareerReadiness = lazy(() => import("./pages/CareerReadiness.jsx"));
+const MatchedOpportunities = lazy(() => import("./pages/MatchedOpportunities.jsx"));
+const KeepSharp = lazy(() => import("./pages/KeepSharp.jsx"));
+const Wallet = lazy(() => import("./pages/Wallet.jsx"));
+const WalletVerify = lazy(() => import("./pages/WalletVerify.jsx"));
+const CertificateVerify = lazy(() => import("./pages/CertificateVerify.jsx"));
+const AdaptiveDrill = lazy(() => import("./pages/AdaptiveDrill.jsx"));
+const PeerMesh = lazy(() => import("./pages/PeerMesh.jsx"));
+const Lessons = lazy(() => import("./pages/Lessons.jsx"));
+const PracticeWorlds = lazy(() => import("./pages/PracticeWorlds.jsx"));
+const LessonViewer = lazy(() => import("./pages/LessonViewer.jsx"));
+const Analytics = lazy(() => import("./pages/Analytics.jsx"));
+const Notifications = lazy(() => import("./pages/Notifications.jsx"));
+const Profile = lazy(() => import("./pages/Profile.jsx"));
+const LearnProfile = lazy(() => import("./pages/LearnProfile.jsx"));
+const RecruiterDrives = lazy(() => import("./pages/recruiter/RecruiterDrives.jsx"));
+const DriveConsole = lazy(() => import("./pages/recruiter/DriveConsole.jsx"));
+const QuestionBank = lazy(() => import("./pages/recruiter/QuestionBank.jsx"));
+const DriveAccessCodes = lazy(() => import("./pages/recruiter/DriveAccessCodes.jsx"));
+const Assessments = lazy(() => import("./pages/Assessments.jsx"));
+const Certificates = lazy(() => import("./pages/Certificates.jsx"));
+const Tutor = lazy(() => import("./pages/Tutor.jsx"));
+const AdminConsole = lazy(() => import("./pages/admin/AdminConsole.jsx"));
+const CurriculumStudio = lazy(() => import("./pages/admin/CurriculumStudio.jsx"));
+const TrainerConsole = lazy(() => import("./pages/admin/TrainerConsole.jsx"));
+const AccessCodes = lazy(() => import("./pages/admin/AccessCodes.jsx"));
 import { AppShell } from "./components/layout/AppShell.jsx";
+
+// Pages load on demand (code splitting): a student never downloads the recruiter
+// or admin consoles, and the first page paints sooner.
+function PageLoading() {
+  return <div className="min-h-screen grid place-items-center text-slate-400">Loading…</div>;
+}
 
 // Auth guard. `product` selects which app shell wraps the page; `bare` renders
 // without a shell (the app chooser). LMS and Drive never share a shell.
@@ -118,6 +118,7 @@ const driveStaff = (el) => (
 
 export default function App() {
   return (
+    <Suspense fallback={<PageLoading />}>
     <Routes>
       {/* Public */}
       <Route path="/" element={<Landing />} />
@@ -190,5 +191,6 @@ export default function App() {
       <Route path="/app/*" element={<Navigate to="/" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 }

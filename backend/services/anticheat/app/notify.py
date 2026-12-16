@@ -7,28 +7,24 @@ call on the private network sets trusted service headers (the Gateway strips
 these on inbound public traffic, so they cannot be spoofed from outside)."""
 from __future__ import annotations
 
-import json
 import logging
-import urllib.request
+
+from lare_common.service_client import ServiceClient
 
 log = logging.getLogger("lare-anticheat")
 
+# Internal service context; in the monolith this is an in-process call.
+_EXAM = ServiceClient("drive-anticheat", default_roles=["company_admin"], timeout=3)
 
-def make_exam_autosubmit_trigger(exam_engine_url: str):
+
+def make_exam_autosubmit_trigger(exam_engine_url: str | None = None):
+    # exam_engine_url is kept for compatibility; the Exam Engine is resolved by
+    # its internal service key (EXAM_URL still overrides the HTTP address).
     def trigger(exam_session_id: str) -> None:
-        url = f"{exam_engine_url.rstrip('/')}/drive/v1/exam-sessions/{exam_session_id}/force-submit"
-        payload = json.dumps({"reason": "anticheat"}).encode("utf-8")
-        req = urllib.request.Request(
-            url, data=payload, method="POST",
-            headers={
-                "Content-Type": "application/json",
-                "X-User-Id": "svc-anticheat",
-                "X-Roles": "company_admin",  # internal service context
-            },
-        )
         try:
-            with urllib.request.urlopen(req, timeout=3) as resp:  # noqa: S310
-                resp.read()
+            _EXAM.post("drive-exam",
+                       f"/drive/v1/exam-sessions/{exam_session_id}/force-submit",
+                       {"reason": "anticheat"}, user_id="svc-anticheat")
             log.info("auto-submit delivered to exam engine: %s", exam_session_id)
         except Exception as exc:  # noqa: BLE001 — best-effort
             log.warning("auto-submit delivery failed for %s: %s", exam_session_id, exc)

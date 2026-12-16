@@ -14,7 +14,7 @@ def _mint_grant(user_id: str, cohort_id: str) -> str:
     """Short-lived LMS access grant, signed with the shared internal secret so
     the Gateway can verify it statelessly for student /lms/* routes."""
     now = int(time.time())
-    secret = current_app.config["LARE"].INTERNAL_JWT_SECRET
+    secret = current_app.config["LARE"].access_grant_secret
     return jwt.encode(
         {"sub": user_id, "cohort_id": cohort_id, "scope": "lms_access",
          "iat": now, "exp": now + ACCESS_GRANT_TTL},

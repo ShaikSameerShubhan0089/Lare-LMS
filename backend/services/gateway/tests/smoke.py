@@ -1,13 +1,22 @@
-"""Integration smoke: Gateway (test client) -> live Auth Service on :8001."""
+"""Integration smoke: Gateway (test client) -> Auth.
+
+SMOKE_MONOLITH=1 loads every service in-process (the production shape, run
+from backend/ with DATABASE_URL set and the DB initialised + seeded);
+otherwise the gateway forwards to a live Auth service on AUTH_URL.
+"""
 import json
+import os
 import sys
 
 from dotenv import load_dotenv
 load_dotenv()
 
-from app.factory import build_app
-
-app = build_app()
+if os.getenv("SMOKE_MONOLITH") == "1":
+    from monolith.loader import load_all
+    app = load_all()
+else:
+    from app.factory import build_app
+    app = build_app()
 c = app.test_client()
 fails = []
 

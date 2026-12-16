@@ -15,6 +15,7 @@ import logging
 import urllib.error
 import urllib.request
 
+from . import inproc
 from .internal import mint_service_token, service_url
 
 log = logging.getLogger("lare-svc-client")
@@ -54,15 +55,25 @@ class ServiceClient:
             raise
 
     # path-based helpers (resolve service name -> base url) --------------------
+    def _call(self, method: str, service: str, path: str, payload: dict | None,
+              roles: list[str] | None, user_id: str | None) -> dict | None:
+        if inproc.get(service) is not None:
+            # Same process (monolith): call the service directly, no HTTP hop.
+            try:
+                return inproc.call(service, method, path, payload,
+                                   self._headers(roles, user_id))
+            except urllib.error.HTTPError as exc:
+                log.warning("east-west %s %s%s -> HTTP %s", method, service, path, exc.code)
+                raise
+        return self._request(method, f"{service_url(service)}{path}", payload, roles, user_id)
+
     def post(self, service: str, path: str, payload: dict, *,
              roles: list[str] | None = None, user_id: str | None = None) -> dict | None:
-        url = f"{service_url(service)}{path}"
-        return self._request("POST", url, payload, roles, user_id)
+        return self._call("POST", service, path, payload, roles, user_id)
 
     def get(self, service: str, path: str, *,
             roles: list[str] | None = None, user_id: str | None = None) -> dict | None:
-        url = f"{service_url(service)}{path}"
-        return self._request("GET", url, None, roles, user_id)
+        return self._call("GET", service, path, None, roles, user_id)
 
     # absolute-url helper (used by the event bus fan-out) ---------------------
     def post_url(self, url: str, payload: dict, *,
