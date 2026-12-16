@@ -164,6 +164,86 @@ versioning on the bucket for accidental-delete protection). Keep a copy of
 `backend/.env` and `backend/keys/` in AWS Secrets Manager — they are the only
 state on the box.
 
+## 9. Scaling for large drives (thousands of candidates at once)
+
+One server is fine for everyday use. A recruitment drive with thousands of
+candidates starting together is a different load. Before the first big
+drive, **load-test staging** at the size you expect, then size production
+from the numbers, not from guesses.
+
+### Load test first
+
+`backend/tools/drive_loadtest.py` replays the real candidate journey (Hire
+login → Drive Access ID → start exam → autosave every 40 s → submit). Its
+docstring has the full steps. In short, against staging:
+
+```bash
+# once: create a test drive, exam and Drive Access ID in the UI, then
+LT_ADMIN_PASSWORD=… python backend/tools/drive_loadtest.py seed \
+    --base https://staging.<domain> --admin-email <admin> --users 2000 --prefix lt1
+python backend/tools/drive_loadtest.py run --base https://staging.<domain> \
+    --exam-id <id> --code <access id> --users 2000 --prefix lt1 --ramp 300 --duration 1200
+```
+
+One load machine drives about 2000 candidates; for more, run it from several
+machines with `--start 0`, `--start 2000`, … Pass mark: `exam.save` p95 under
+1 s and almost no errors, while CloudWatch shows CPU under 70 % and RDS
+connections under its limit. Raise the size until something breaks; that
+is your real capacity.
+
+### What the code already does for you
+
+| Concern | Built in | Setting |
+|---|---|---|
+| Rate limit | signed-in users limited per user, anonymous per IP **and** per email, so a college network behind one NAT IP is not blocked as one user | `RATE_LIMIT_PER_MIN`, `PUBLIC_IP_LIMIT_PER_MIN` (ceiling per IP, default 6000) |
+| Exam paper | cached in each process, not read from the DB on every save | `EXAM_PAPER_CACHE_SEC` (default 60) |
+| Autosave | one upsert per answer; the browser queues saves, retries on failure and flushes before submit | — |
+| Email | sent from a background pool, never inside the request | `NOTIFY_SEND_WORKERS` (default 16) |
+| Workers | one gunicorn worker per vCPU | `WEB_WORKERS`, `WEB_THREADS` |
+| Several app servers | schema creation and seeding take a Postgres lock, so servers starting together do not race | `MIGRATION_DATABASE_URL` (direct DB URL when the app goes through RDS Proxy) |
+| Health checks | `/healthz` on nginx answers from the app, so a load balancer drops a dead server | — |
+
+### Going from one server to many
+
+1. **Redis → ElastiCache** (single small node is enough). Point `REDIS_URL`
+   on every server at it. Rate limits, the event bus and caches must be
+   shared, or each server counts on its own.
+2. **App servers behind an ALB.** Build each the same way (sections 2–5),
+   but install only the web app:
+   `sudo LARE_ROLES=app ./deploy/install-systemd.sh`. Set `CODING_URL` in
+   `backend/.env` to the code-runner load balancer (below). ALB health check:
+   `GET /healthz`, target group on port 80. Sticky sessions are not needed.
+3. **Code runners as their own fleet.** Run code on separate servers:
+   `sudo LARE_ROLES=coding ./deploy/install-systemd.sh`. Those units listen
+   on `0.0.0.0:8016` and refuse any request without the internal token
+   (`REQUIRE_INTERNAL_TOKEN=1`), so give them the same `INTERNAL_JWT_SECRET` as the app servers.
+   Put them behind an internal load balancer and **allow port 8016 only from
+   the app servers' security group.** Raise `EXEC_MAX_CONCURRENCY` to about
+   the runner's vCPU count.
+4. **Database.** Move up from `db.t4g.micro` (≈ 2 vCPU / 8 GB for a few
+   thousand concurrent candidates; confirm with the load test). Keep the
+   total pool under the RDS connection limit:
+   servers × `WEB_WORKERS` × (`DB_POOL_SIZE` + `DB_MAX_OVERFLOW`).
+   If that does not fit, add RDS Proxy, point `DATABASE_URL` at the proxy and
+   `MIGRATION_DATABASE_URL` at the database itself. The app sets a
+   transaction-scoped `search_path`; check the proxy's "pinned connections"
+   metric during the load test.
+5. **Email → Amazon SES.** Mailbox providers cap a few hundred messages a
+   day; a drive sends thousands (OTP, invitations, results). Move SMTP to
+   SES and request production access well before the drive.
+6. **Static files on CloudFront** in front of the SPA build, so servers serve
+   only the API.
+
+### Before every big drive
+
+- Scale up 1–2 hours before the start (more app servers and runners, bigger
+  RDS class if needed), scale back afterwards.
+- Stagger start times by batch (e.g. every 10 minutes). Logins hash
+  passwords with bcrypt on purpose; thousands in the same second is the
+  single biggest spike. `BCRYPT_ROUNDS` affects only new passwords, so
+  staggering is the fix, not lowering it.
+- Do not deploy on drive day.
+
 ## Upgrading a server from the old layout
 
 1. `git pull`, then `DEPS=1` once: `backend/venv/bin/pip install -r backend/requirements.txt -e backend/libs`.

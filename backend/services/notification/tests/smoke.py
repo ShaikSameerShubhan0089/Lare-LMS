@@ -1,6 +1,11 @@
 """Smoke test for the Notification Service (Gateway identity via headers)."""
 import json
+import os
 import sys
+
+# These checks assert each send's provider result, so send inline; the
+# background sender is covered by the integration test.
+os.environ.setdefault("NOTIFY_SYNC", "1")
 
 from dotenv import load_dotenv
 load_dotenv()

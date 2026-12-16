@@ -452,15 +452,58 @@ function Runner({ exam: demoExam, live, onExit }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Auto-save queue: at most ONE save request in flight per candidate.
+  // Answers changed meanwhile are merged and sent together as soon as it
+  // returns (a candidate flipping between options costs one request, not
+  // many), failed saves are kept and retried, and submit waits for it.
+  const saver = useRef({ pending: {}, inflight: null, retry: null });
+
+  function pump() {
+    const sv = saver.current;
+    if (!sessionId || sv.inflight || !Object.keys(sv.pending).length) return sv.inflight;
+    clearTimeout(sv.retry);
+    const batch = sv.pending;
+    sv.pending = {};
+    let failed = false;
+    sv.inflight = api.examSave(sessionId, batch)
+      .catch((e) => {
+        // keep unsaved answers for the next attempt, unless the exam is over
+        if (e?.status !== 409) { sv.pending = { ...batch, ...sv.pending }; failed = true; }
+      })
+      .finally(() => {
+        sv.inflight = null;
+        // after a failure, back off instead of retrying in a tight loop
+        if (failed) sv.retry = setTimeout(pump, 3000);
+        else pump();
+      });
+    return sv.inflight;
+  }
+
+  function queueSave(qid, value) {
+    saver.current.pending[qid] = value;
+    pump();
+  }
+
+  async function flushSaves(maxMs = 8000) {
+    const deadline = Date.now() + maxMs;
+    while (Date.now() < deadline) {
+      const p = saver.current.inflight || pump();
+      if (!p) return; // everything saved
+      await Promise.race([p, new Promise((r) => setTimeout(r, deadline - Date.now()))]);
+      if (Object.keys(saver.current.pending).length && !saver.current.inflight) {
+        await new Promise((r) => setTimeout(r, 500)); // a save failed: brief pause
+      }
+    }
+  }
+
   function choose(qid, opt) {
     setAnswers((a) => ({ ...a, [qid]: opt }));
-    // durable auto-save to the live Exam Engine (best-effort)
-    if (sessionId) api.examSave(sessionId, { [qid]: { option: opt } }).catch(() => {});
+    queueSave(qid, { option: opt }); // durable auto-save to the live Exam Engine
   }
 
   function saveCode(qid, payload) {
     setAnswers((a) => ({ ...a, [qid]: payload }));
-    if (sessionId) api.examSave(sessionId, { [qid]: payload }).catch(() => {});
+    queueSave(qid, payload);
   }
 
   async function doSubmit(auto, reason) {
@@ -469,6 +512,7 @@ function Runner({ exam: demoExam, live, onExit }) {
     clearInterval(timer.current);
     if (sessionId) {
       try {
+        await flushSaves(); // never submit ahead of the last answers
         await api.examSubmit(sessionId);
       } catch {
         /* ignore */

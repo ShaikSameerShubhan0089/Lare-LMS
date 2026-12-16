@@ -51,10 +51,13 @@ def create():
         # branch they're assigned to. Resolve the lesson's module audience.
         allowed = manageable_branch_scopes(s)
         if allowed is not None:
-            row = s.execute(text(
-                "SELECT m.branch_scope FROM curriculum.lessons l "
-                "JOIN curriculum.modules m ON m.id = l.module_id WHERE l.id = :lid"),
-                {"lid": data.lesson_id}).first()
+            try:
+                row = s.execute(text(
+                    "SELECT m.branch_scope FROM curriculum.lessons l "
+                    "JOIN curriculum.modules m ON m.id = l.module_id WHERE l.id = :lid"),
+                    {"lid": data.lesson_id}).first()
+            except Exception:  # noqa: BLE001 — curriculum schema unreachable (dev/sqlite)
+                row = None  # can't prove the audience: fail closed
             if not row or row[0] not in allowed:
                 raise Forbidden("You can only add materials for your assigned branches")
         return created(_svc().out(_svc().create(s, data)))

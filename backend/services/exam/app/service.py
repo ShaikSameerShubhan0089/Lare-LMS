@@ -2,7 +2,11 @@
 auto-save, resume, auto-submit."""
 from __future__ import annotations
 
+import os
+import threading
+import time
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -19,6 +23,23 @@ def _utcnow() -> datetime:
 
 def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+# Exam papers are written once and never edited (only created or deleted), and
+# every autosave / state call needs the paper. Keep a read-only snapshot per
+# process instead of re-reading the JSON paper from the database on each
+# request: at drive scale that is thousands of identical reads a second.
+_PAPER_TTL = float(os.getenv("EXAM_PAPER_CACHE_SEC", "60"))
+_papers: dict[str, tuple[float, SimpleNamespace]] = {}
+_papers_lock = threading.Lock()
+
+
+def _snapshot(e: Exam) -> SimpleNamespace:
+    return SimpleNamespace(
+        id=e.id, drive_id=e.drive_id, round_id=e.round_id, title=e.title,
+        total_time_min=e.total_time_min, nav_rule=e.nav_rule,
+        window_start=e.window_start, window_end=e.window_end,
+        sections=e.sections)
 
 
 class ExamEngine:
@@ -44,9 +65,22 @@ class ExamEngine:
             raise NotFound("Exam not found", code="exam_not_found")
         return e
 
+    def paper(self, s: Session, eid: str) -> SimpleNamespace:
+        """Read-only exam snapshot for the candidate hot paths (cached)."""
+        now = time.monotonic()
+        hit = _papers.get(eid)
+        if hit and now - hit[0] < _PAPER_TTL:
+            return hit[1]
+        snap = _snapshot(self.get_exam(s, eid))
+        with _papers_lock:
+            _papers[eid] = (now, snap)
+        return snap
+
     def delete_exam(self, s: Session, eid: str) -> None:
         s.delete(self.get_exam(s, eid))
         s.flush()
+        with _papers_lock:
+            _papers.pop(eid, None)
 
     def list_exams(self, s: Session, drive_id: str | None = None) -> list[dict]:
         q = select(Exam)
@@ -73,7 +107,7 @@ class ExamEngine:
 
     # ---------- session lifecycle ----------
     def start(self, s: Session, eid: str, candidate_id: str) -> dict:
-        exam = self.get_exam(s, eid)
+        exam = self.paper(s, eid)
         now = _utcnow()
         if exam.window_start and now < _aware(exam.window_start):
             raise Conflict("Exam window not open yet", code="window_not_open")
@@ -110,7 +144,7 @@ class ExamEngine:
 
     def save(self, s: Session, session_id: str, candidate_id: str, answers: dict) -> dict:
         sess = self._session(s, session_id, candidate_id)
-        exam = self.get_exam(s, sess.exam_id)
+        exam = self.paper(s, sess.exam_id)
         if self._auto_submit_if_expired(s, exam, sess) or sess.status != "in_progress":
             raise Conflict("Exam is not active (submitted or expired)", code="not_active")
 
@@ -120,15 +154,7 @@ class ExamEngine:
         for qid, resp in answers.items():
             if qid in locked_qids:
                 continue
-            row = s.execute(
-                select(ExamAnswer).where(
-                    ExamAnswer.session_id == session_id, ExamAnswer.question_id == qid)
-            ).scalar_one_or_none()
-            if row is None:
-                row = ExamAnswer(id=new_id(), session_id=session_id, question_id=qid, response=resp)
-                s.add(row)
-            else:
-                row.response = resp
+            self._upsert_answer(s, session_id, qid, resp)
             saved += 1
         s.flush()
         # In production: mirror each write to the Submission Service (durable).
@@ -136,7 +162,7 @@ class ExamEngine:
 
     def lock_section(self, s: Session, session_id: str, candidate_id: str, section_id: str) -> dict:
         sess = self._session(s, session_id, candidate_id)
-        exam = self.get_exam(s, sess.exam_id)
+        exam = self.paper(s, sess.exam_id)
         if self._auto_submit_if_expired(s, exam, sess):
             raise Conflict("Exam expired", code="not_active")
         if section_id not in sess.section_state:
@@ -163,7 +189,6 @@ class ExamEngine:
 
     def submit(self, s: Session, session_id: str, candidate_id: str) -> dict:
         sess = self._session(s, session_id, candidate_id)
-        exam = self.get_exam(s, sess.exam_id)
         if sess.status != "in_progress":
             # idempotent finalize
             return self.state(s, sess.exam_id, sess)
@@ -171,6 +196,31 @@ class ExamEngine:
         sess.submitted_at = _utcnow()
         s.flush()
         return self.state(s, sess.exam_id, sess)
+
+    @staticmethod
+    def _upsert_answer(s: Session, session_id: str, qid: str, resp) -> None:
+        """Insert-or-update in ONE statement: two quick saves of the same
+        question (a candidate changing their mind) can no longer race into the
+        (session_id, question_id) unique constraint and fail with a 500."""
+        name = s.get_bind().dialect.name
+        if name in ("postgresql", "sqlite"):
+            if name == "postgresql":
+                from sqlalchemy.dialects.postgresql import insert
+            else:
+                from sqlalchemy.dialects.sqlite import insert
+            stmt = insert(ExamAnswer).values(
+                id=new_id(), session_id=session_id, question_id=qid, response=resp)
+            s.execute(stmt.on_conflict_do_update(
+                index_elements=["session_id", "question_id"],
+                set_={"response": stmt.excluded.response}))
+            return
+        row = s.execute(select(ExamAnswer).where(
+            ExamAnswer.session_id == session_id, ExamAnswer.question_id == qid)
+        ).scalar_one_or_none()
+        if row is None:
+            s.add(ExamAnswer(id=new_id(), session_id=session_id, question_id=qid, response=resp))
+        else:
+            row.response = resp
 
     # ---------- read ----------
     def _locked_question_ids(self, exam: Exam, sess: ExamSession) -> set[str]:
@@ -181,7 +231,7 @@ class ExamEngine:
         return locked
 
     def state(self, s: Session, eid: str, sess: ExamSession) -> dict:
-        exam = self.get_exam(s, eid)
+        exam = self.paper(s, eid)
         self._auto_submit_if_expired(s, exam, sess)
         answers = {
             a.question_id: a.response for a in s.execute(
