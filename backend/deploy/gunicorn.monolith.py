@@ -12,7 +12,11 @@ import os
 
 bind = os.getenv("BIND", "127.0.0.1:8000")
 worker_class = "gthread"
-workers = int(os.getenv("WEB_WORKERS", "2"))
+# One worker process per vCPU: a Python process runs one thread at a time, so
+# CPU work (password hashing at sign-in, JSON) needs processes to use every
+# core; threads cover the time spent waiting on the DB, Redis and the runner.
+# Each worker holds ~150 MB and its own DB pool (see the sizing note above).
+workers = int(os.getenv("WEB_WORKERS") or max(2, os.cpu_count() or 2))
 threads = int(os.getenv("WEB_THREADS", "32"))
 
 # Must exceed the gateway's SLOW_TIMEOUT (120 s for LLM / code-run routes) or

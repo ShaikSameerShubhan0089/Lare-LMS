@@ -52,6 +52,18 @@ def _limiter():
     return _otp_limiter
 
 
+def _delegable(codes) -> set[str]:
+    """Permission codes that matter when delegating (see check_can_grant)."""
+    return {c for c in codes if not c.startswith("self.")}
+
+
+def _held(actor) -> set[str]:
+    """The actor's permissions, counting X.manage as also covering X.view."""
+    held = set(actor.permissions)
+    held |= {c[: -len(".manage")] + ".view" for c in held if c.endswith(".manage")}
+    return held
+
+
 class AuthService:
     def __init__(self, cfg: AuthConfig):
         self.cfg = cfg
@@ -482,6 +494,86 @@ class AuthService:
             ).scalars().all():
                 t.revoked_at = _utcnow()
         return user
+
+    # ---------- delegation guards (who may grant / manage whom) ----------
+    # self.* permissions act only on the holder's own account, so handing them
+    # out never extends anyone's reach; every other code must be held to be granted.
+    def _scope_rank(self, level: str) -> int:
+        return (self._SCOPE_ORDER.index(level) if level in self._SCOPE_ORDER
+                else len(self._SCOPE_ORDER))
+
+    def check_can_grant(self, s: Session, actor, role_name: str,
+                        college_id: str | None, branch_id: str | None = None) -> None:
+        """Refuse a role grant (or removal) that would hand out more than the
+        actor holds. ``actor`` is the caller's Identity.
+
+        * only a super_admin may grant or remove super_admin;
+        * the role's permissions must all be ones the actor holds;
+        * the role's reach (scope_level) may not be wider than the actor's;
+        * an actor below platform scope may grant only inside their own
+          college(s) — and branch(es), when they are branch-scoped.
+        """
+        if "super_admin" in actor.roles:
+            return
+        role = s.execute(select(Role).where(Role.name == role_name)).scalar_one_or_none()
+        if not role:
+            raise Conflict("Unknown role", code="unknown_role")
+        if role.name == "super_admin":
+            raise Forbidden("Only a super admin can grant that role", code="grant_forbidden")
+        missing = _delegable({p.code for p in role.permissions}) - _held(actor)
+        if missing:
+            raise Forbidden("You cannot grant a role with permissions you do not hold",
+                            code="grant_forbidden", details={"missing": sorted(missing)})
+        level = actor.scope.level
+        if self._scope_rank(role.scope_level) < self._scope_rank(level):
+            raise Forbidden("You cannot grant a role with wider reach than your own",
+                            code="grant_forbidden")
+        if level != "platform":
+            if not college_id or college_id not in actor.college_ids:
+                raise Forbidden("You can only grant roles within your own college",
+                                code="grant_forbidden")
+            if actor.branch_ids and (not branch_id or branch_id not in actor.branch_ids):
+                raise Forbidden("You can only grant roles within your own branch",
+                                code="grant_forbidden")
+
+    def check_can_define_role(self, s: Session, actor, *, permission_codes=None,
+                              scope_level: str | None = None,
+                              role_id: str | None = None) -> None:
+        """Refuse creating/editing/cloning a role into one with permissions or
+        reach beyond the actor's own, and any change to super_admin."""
+        if "super_admin" in actor.roles:
+            return
+        if role_id:
+            role = s.get(Role, role_id)
+            if role and role.name == "super_admin":
+                raise Forbidden("Only a super admin can change that role", code="role_forbidden")
+            if permission_codes is None and role is not None:  # clone: copies the source
+                permission_codes = [p.code for p in role.permissions]
+                scope_level = scope_level or role.scope_level
+        missing = _delegable(permission_codes or []) - _held(actor)
+        if missing:
+            raise Forbidden("A role cannot carry permissions you do not hold",
+                            code="role_forbidden", details={"missing": sorted(missing)})
+        if scope_level and self._scope_rank(scope_level) < self._scope_rank(actor.scope.level):
+            raise Forbidden("A role cannot reach wider than your own scope",
+                            code="role_forbidden")
+
+    def check_can_manage_user(self, s: Session, actor, user_id: str) -> None:
+        """Refuse acting on (suspending, re-roling) a user who holds any role the
+        actor could not grant — e.g. a company admin suspending the super admin."""
+        if "super_admin" in actor.roles:
+            return
+        rows = s.execute(
+            select(Role.name, UserRole.college_id, UserRole.branch_id)
+            .join(UserRole, UserRole.role_id == Role.id)
+            .where(UserRole.user_id == user_id)
+        ).all()
+        for name, college_id, branch_id in rows:
+            try:
+                self.check_can_grant(s, actor, name, college_id, branch_id)
+            except Forbidden:
+                raise Forbidden("You cannot manage a user with more access than you",
+                                code="manage_forbidden") from None
 
     # ---------- RBAC administration ----------
     def _role_out(self, s: Session, role: Role) -> dict:

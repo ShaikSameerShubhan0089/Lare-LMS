@@ -23,6 +23,7 @@ How the per-service isolation is kept inside one interpreter:
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import logging
 import os
@@ -173,9 +174,41 @@ def load_all():
     return gateway_app
 
 
+@contextlib.contextmanager
+def _migration_lock(url: str):
+    """Serialise init-db across servers. Several app servers starting together
+    would otherwise race on CREATE TABLE / seed inserts; with this, one does
+    the work and the others wait, then find nothing left to do. No-op on SQLite."""
+    if not url.startswith("postgresql"):
+        yield
+        return
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.pool import NullPool
+    eng = create_engine(url, poolclass=NullPool)
+    with eng.connect() as conn:
+        conn.execute(text("SELECT pg_advisory_lock(7212026)"))  # arbitrary fixed key
+        try:
+            yield
+        finally:
+            conn.execute(text("SELECT pg_advisory_unlock(7212026)"))
+    eng.dispose()
+
+
 def init_db() -> None:
     """Create every loaded service's schema + tables (idempotent), like each
-    service's ``manage.py init-db``."""
+    service's ``manage.py init-db``, then seed auth's roles and permissions."""
+    # Schema changes and the advisory lock need a real session: behind a
+    # transaction-mode pooler (RDS Proxy / PgBouncer) point
+    # MIGRATION_DATABASE_URL at the database itself.
+    direct = os.getenv("MIGRATION_DATABASE_URL")
+    if direct:
+        os.environ["DATABASE_URL"] = direct
+    base_url = os.getenv("DATABASE_URL", "sqlite:///service.sqlite3")
+    with _migration_lock(base_url):
+        _init_db_locked()
+
+
+def _init_db_locked() -> None:
     from lare_common.db import Database
 
     os.environ.setdefault("DB_SHARED_POOL", "1")
@@ -194,4 +227,10 @@ def init_db() -> None:
             if dir_name == "evidence":  # append-only trigger, as evidence's init-db
                 harden = importlib.import_module(f"{pkg.__name__}.harden")
                 harden.install_immutability(db)
+            if dir_name == "auth":
+                # Roles + permission catalog. Safe on every start: it only adds
+                # what a release introduces and never undoes an admin's edits.
+                seed = importlib.import_module(f"{pkg.__name__}.seed")
+                cfg = importlib.import_module(f"{pkg.__name__}.config").AuthConfig()
+                seed.seed(db, cfg)
             print(f"[init-db] {name}: schema {env.values['DB_SCHEMA'] or '(sqlite file)'} ready")

@@ -139,6 +139,9 @@ class GatewayConfig(BaseConfig):
     # Rate limiting (in-memory dev; Redis in prod).
     RATE_LIMIT_PER_MIN = int(os.getenv("RATE_LIMIT_PER_MIN", "240"))
     EXAM_RATE_LIMIT_PER_MIN = int(os.getenv("EXAM_RATE_LIMIT_PER_MIN", "1200"))
+    # Ceiling for ALL anonymous requests from one IP (a campus behind one NAT
+    # signing in at once). Per-IP+email traffic is held to RATE_LIMIT_PER_MIN.
+    PUBLIC_IP_LIMIT_PER_MIN = int(os.getenv("PUBLIC_IP_LIMIT_PER_MIN", "6000"))
 
     PROXY_TIMEOUT = int(os.getenv("PROXY_TIMEOUT", "30"))
     # Some endpoints are legitimately slow (AI generation calls an LLM). Give

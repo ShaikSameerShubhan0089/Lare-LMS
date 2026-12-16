@@ -249,7 +249,10 @@ def me():
 @require_permission("auth.role.assign")
 def assign_role():
     data = _parse(AssignRoleIn, request.get_json(silent=True))
+    actor = current_identity()
     with _db().session() as s:
+        _svc().check_can_grant(s, actor, data.role, data.college_id, data.branch_id)
+        _svc().check_can_manage_user(s, actor, data.user_id)
         _svc().assign_role(s, data.user_id, data.role, data.college_id,
                            data.branch_id, data.cohort_id)
     _audit("admin.role.assigned", "user", data.user_id, role=data.role,
@@ -261,7 +264,10 @@ def assign_role():
 @require_permission("auth.role.assign")
 def unassign_role():
     data = _parse(AssignRoleIn, request.get_json(silent=True))
+    actor = current_identity()
     with _db().session() as s:
+        _svc().check_can_grant(s, actor, data.role, data.college_id, data.branch_id)
+        _svc().check_can_manage_user(s, actor, data.user_id)
         _svc().remove_role(s, data.user_id, data.role, data.college_id)
     _audit("admin.role.unassigned", "user", data.user_id, role=data.role,
            college_id=data.college_id)
@@ -287,6 +293,8 @@ def list_roles():
 def create_role():
     data = _parse(RoleCreateIn, request.get_json(silent=True))
     with _db().session() as s:
+        _svc().check_can_define_role(s, current_identity(), permission_codes=data.permissions,
+                                     scope_level=data.scope_level)
         out = _svc().create_role(s, data.name, data.description,
                                  data.scope_level, data.permissions)
     _audit("admin.role.created", "role", out.get("id"), name=out.get("name"),
@@ -299,6 +307,7 @@ def create_role():
 def clone_role(role_id):
     data = _parse(RoleCloneIn, request.get_json(silent=True))
     with _db().session() as s:
+        _svc().check_can_define_role(s, current_identity(), role_id=role_id)
         out = _svc().clone_role(s, role_id, data.name, data.description)
     _audit("admin.role.cloned", "role", out.get("id"), name=out.get("name"),
            source_role_id=role_id)
@@ -310,6 +319,8 @@ def clone_role(role_id):
 def update_role(role_id):
     data = _parse(RoleUpdateIn, request.get_json(silent=True))
     with _db().session() as s:
+        _svc().check_can_define_role(s, current_identity(), permission_codes=data.permissions,
+                                     scope_level=data.scope_level, role_id=role_id)
         out = _svc().update_role(
             s, role_id, description=data.description, scope_level=data.scope_level,
             is_active=data.is_active, permission_codes=data.permissions)
@@ -323,6 +334,7 @@ def update_role(role_id):
 @require_permission("auth.role.manage")
 def delete_role(role_id):
     with _db().session() as s:
+        _svc().check_can_define_role(s, current_identity(), role_id=role_id)
         _svc().delete_role(s, role_id)
     _audit("admin.role.deleted", "role", role_id)
     return ok({"deleted": True})
@@ -347,7 +359,10 @@ def list_users():
 @require_permission("auth.user.manage")
 def admin_create_user():
     data = _parse(AdminUserCreateIn, request.get_json(silent=True))
+    actor = current_identity()
     with _db().session() as s:
+        if data.role:
+            _svc().check_can_grant(s, actor, data.role, data.college_id, data.branch_id)
         user = _svc().register(s, data.email, data.password, data.full_name, data.product)
         if data.role:
             _svc().assign_role(s, user.id, data.role, data.college_id,
@@ -387,6 +402,7 @@ def admin_set_status(uid):
     status = (request.get_json(silent=True) or {}).get("status", "")
     ident = current_identity()
     with _db().session() as s:
+        _svc().check_can_manage_user(s, ident, uid)
         u = _svc().set_user_status(s, uid, status, actor_id=ident.user_id)
         s.flush()
         out = _svc().admin_user_out(s, u)

@@ -9,8 +9,12 @@ from app.factory import build_app
 
 app = build_app()
 c = app.test_client()
-CO = {"X-User-Id": "u-co", "X-Roles": "company_admin"}
-TPO_A = {"X-User-Id": "tpo-a", "X-Roles": "college_admin", "X-College-Ids": "college-A"}
+# Identity as the gateway injects it from a real token: roles plus the
+# permissions and scope the auth seed grants those roles (auth/app/seed.py).
+CO = {"X-User-Id": "u-co", "X-Roles": "company_admin", "X-Scope-Level": "platform",
+      "X-Permissions": "auth.user.manage,auth.user.view,auth.role.assign,institution.manage,institution.view,institution.access.manage,academic.course.manage,academic.enrollment.manage,lms.curriculum.manage,assessment.manage,assessment.grade,assessment.result.publish,drive.drive.manage,drive.result.publish,analytics.platform.view,analytics.college.view,analytics.branch.view,analytics.section.view,analytics.student.view,analytics.export"}
+TPO_A = {"X-User-Id": "tpo-a", "X-Roles": "college_admin", "X-College-Ids": "college-A",
+         "X-Scope-Level": "college", "X-Permissions": "auth.user.view,institution.view,institution.access.manage,academic.course.manage,academic.enrollment.manage,analytics.college.view,analytics.branch.view,analytics.section.view,analytics.student.view,analytics.export"}
 STUD = {"X-User-Id": "u-stud", "X-Roles": "student"}
 fails = []
 

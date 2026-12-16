@@ -88,6 +88,28 @@ r = c.get("/auth/v1/users", headers={"Authorization": f"Bearer {access}"})
 show("student list users (expect 403)", r)
 if r.status_code != 403: fails.append("rbac-forbidden")
 
+# delegation: a company_admin can hand out lesser roles, never super_admin,
+# and cannot act on the super admin
+AH = {"Authorization": f"Bearer {admin_access}"}
+r = c.post("/auth/v1/admin/users", headers=AH, json={
+    "email": "ops1@lare.dev", "password": "Passw0rd!x2", "role": "company_admin"})
+show("super admin creates a company_admin", r)
+if r.status_code != 201: fails.append("create-co")
+co_id = (r.get_json().get("data") or {}).get("id")
+r = c.post("/auth/v1/login", json={"email": "ops1@lare.dev", "password": "Passw0rd!x2"})
+CH = {"Authorization": f"Bearer {r.get_json()['data']['access_token']}"}
+r = c.post("/auth/v1/roles/assign", headers=CH, json={"user_id": co_id, "role": "super_admin"})
+show("company_admin grants self super_admin (expect 403)", r)
+if r.status_code != 403: fails.append("escalate-self")
+admin_id = c.get("/auth/v1/me", headers=AH).get_json()["data"]["id"]
+r = c.post(f"/auth/v1/admin/users/{admin_id}/status", headers=CH, json={"status": "disabled"})
+show("company_admin suspends super admin (expect 403)", r)
+if r.status_code != 403: fails.append("suspend-sa")
+r = c.post("/auth/v1/roles/assign", headers=CH, json={
+    "user_id": co_id, "role": "trainer", "college_id": "col-1"})
+show("company_admin assigns trainer (legit)", r)
+if r.status_code != 200: fails.append("assign-legit")
+
 print("\n" + "=" * 40)
 if fails:
     print("FAILURES:", fails)

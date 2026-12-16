@@ -2,6 +2,9 @@
 context, rate-limit, and reverse-proxy to the resolved upstream service."""
 from __future__ import annotations
 
+import io
+import json
+
 import jwt
 import requests
 from flask import Flask, g, jsonify, request
@@ -30,14 +33,49 @@ def build_app() -> Flask:
     router = Router(cfg)
     limiter = RateLimiter()
 
-    def _client_key() -> str:
-        ident = getattr(g, "identity_claims", None)
-        if ident:
-            return f"user:{ident['sub']}"
+    def _client_ip() -> str:
         # X-Real-IP is overwritten by our nginx with the connecting address, so a
         # client cannot choose it. X-Forwarded-For is client-appendable and must
         # never key the limiter (rotating it would bypass login rate limits).
-        return f"ip:{request.headers.get('X-Real-IP') or request.remote_addr}"
+        return request.headers.get("X-Real-IP") or request.remote_addr or "?"
+
+    def _peek_json():
+        """Parse a small anonymous JSON body WITHOUT consuming it: the proxy
+        streams wsgi.input on to the service, so put an unread copy back."""
+        if not request.is_json or (request.content_length or 0) > 65536:
+            return None
+        raw = request.get_data(cache=True)
+        request.environ["wsgi.input"] = io.BytesIO(raw)
+        request.environ["CONTENT_LENGTH"] = str(len(raw))
+        try:
+            return json.loads(raw or b"null")
+        except ValueError:
+            return None
+
+    def _client_keys() -> list[tuple[str, int]]:
+        """(key, limit-per-minute) pairs that must ALL allow the request.
+
+        Signed-in traffic is limited per user. Anonymous traffic (sign-in,
+        walk-in registration, codes) is limited per IP + the email it names:
+        a campus drive puts hundreds of students behind ONE public IP, so a
+        plain per-IP limit would lock a whole college out at sign-in. A much
+        higher per-IP ceiling still caps a single abusive source, and password
+        / code guessing stays capped per account by Auth itself.
+        """
+        ident = getattr(g, "identity_claims", None)
+        if ident:
+            return [(f"user:{ident['sub']}", 0)]  # 0 = use the route's limit
+        ip = _client_ip()
+        keys = [(f"ip:{ip}", cfg.PUBLIC_IP_LIMIT_PER_MIN)]
+        body = _peek_json()
+        who = ""
+        if isinstance(body, dict):
+            who = str(body.get("email") or body.get("student_id") or "").strip().lower()[:254]
+        if who:
+            keys.append((f"ipwho:{ip}:{who}", 0))
+        else:
+            keys.append((f"ipanon:{ip}", 0))
+        return keys
 
     @app.get("/health")
     def health():
@@ -172,7 +210,7 @@ def build_app() -> Flask:
                         "Enter your Drive Access ID to continue")), 403
                 injected["X-Drive-Id"] = drive_id
 
-        if not limiter.allow(_client_key(), limit):
+        if not all(limiter.allow(key, cap or limit) for key, cap in _client_keys()):
             return jsonify(error_payload("rate_limited", "Too many requests")), 429
 
         # Always attach a request id for tracing.

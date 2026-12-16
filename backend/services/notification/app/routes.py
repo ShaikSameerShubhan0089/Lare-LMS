@@ -71,7 +71,10 @@ def preview_template():
 def send():
     data = _parse(SendIn, request.get_json(silent=True))
     with _db().session() as s:
-        return ok(_svc().send(s, data))
+        out = _svc().send(s, data)
+    if out.get("status") == "queued":  # committed: hand it to the sender pool
+        _svc().deliver_later(_db(), out["id"])
+    return ok(out)
 
 
 @bp.get("/notify/v1/inbox")

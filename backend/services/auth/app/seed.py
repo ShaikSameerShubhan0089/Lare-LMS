@@ -150,16 +150,24 @@ def seed(db, cfg: AuthConfig) -> None:
     with db.session() as s:
         # --- permissions ---
         perm_map: dict[str, Permission] = {}
+        new_codes: set[str] = set()  # permissions introduced by this release
         for code, desc, domain in PERMISSIONS:
             p = s.execute(select(Permission).where(Permission.code == code)).scalar_one_or_none()
             if not p:
                 p = Permission(id=new_id(), code=code, description=desc, domain=domain)
                 s.add(p)
                 s.flush()
+                new_codes.add(code)
             perm_map[code] = p
 
         # --- roles ---
+        # Safe to run on every start: an admin's edits to a built-in role (its
+        # permissions or scope, via the Roles UI) are never undone. A role gets
+        # its full defaults only when it is first adopted (created, or flagged
+        # is_system for the first time); afterwards only permissions introduced
+        # by a new release are added to it.
         role_map: dict[str, Role] = {}
+        adopted: set[str] = set()
         for name, desc, scope in ROLES:
             role = s.execute(select(Role).where(Role.name == name)).scalar_one_or_none()
             if not role:
@@ -167,25 +175,31 @@ def seed(db, cfg: AuthConfig) -> None:
                             scope_level=scope, is_system=True, is_active=True)
                 s.add(role)
                 s.flush()
-            else:
-                # keep built-ins flagged and their scope/description current
+                adopted.add(name)
+            elif not role.is_system:
+                # pre-RBAC row: take the built-in scope once and flag it
                 role.is_system = True
                 role.scope_level = scope
                 if desc:
                     role.description = desc
+                adopted.add(name)
+            elif role.scope_level == "self" and scope != "self":
+                # still on the column default from the RBAC migration
+                role.scope_level = scope
             role_map[name] = role
 
-        # --- default permission grants (idempotent top-up; never revokes) ---
+        # --- default permission grants (top-up only; never revokes) ---
         def grant(role: Role, codes) -> None:
             have = {p.code for p in role.permissions}
             for code in codes:
                 if code not in have and code in perm_map:
                     role.permissions.append(perm_map[code])
 
-        grant(role_map["super_admin"], list(perm_map.keys()))  # everything
+        grant(role_map["super_admin"], list(perm_map.keys()))  # always everything
         for name, codes in ROLE_DEFAULTS.items():
             if name in role_map:
-                grant(role_map[name], codes)
+                grant(role_map[name], codes if name in adopted
+                      else [c for c in codes if c in new_codes])
 
         # --- initial super admin ---
         admin_email = os.getenv("SEED_ADMIN_EMAIL", "admin@lareitcloudsolutions.com").lower()

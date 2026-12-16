@@ -148,7 +148,7 @@ def start(eid):
     else:
         candidate_id = ident.user_id
     with _db().session() as s:
-        _check_bound_drive(_svc().get_exam(s, eid))
+        _check_bound_drive(_svc().paper(s, eid))
         return created(_svc().start(s, eid, candidate_id))
 
 

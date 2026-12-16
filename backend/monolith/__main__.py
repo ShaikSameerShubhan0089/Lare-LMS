@@ -3,7 +3,8 @@
   serve    run the platform on PORT (default 8000) with waitress. Production on
            Linux uses gunicorn instead (see deploy/gunicorn.monolith.py).
   init-db  create every service's schema + tables (idempotent).
-  seed     seed Auth roles/permissions and the initial super admin.
+  seed     seed Auth roles/permissions and the initial super admin
+           (init-db does this too; kept for running it on its own).
 """
 from __future__ import annotations
 

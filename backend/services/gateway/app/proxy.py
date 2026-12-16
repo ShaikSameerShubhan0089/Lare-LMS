@@ -5,6 +5,8 @@ import requests
 import requests.adapters
 from flask import Response, request
 
+from lare_common.internal import mint_service_token
+
 # Hop-by-hop headers must not be forwarded (RFC 7230).
 HOP_BY_HOP = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
@@ -14,12 +16,14 @@ HOP_BY_HOP = {
 
 # Headers only the platform itself may set. Anything a client sends with one of
 # these prefixes is dropped before forwarding:
-#   identity     x-user-*, x-roles, x-tenant-*, x-college-*
+#   identity     x-user-*, x-roles, x-tenant-*, x-college-*,
+#                x-permissions, x-scope-*, x-branch-*
 #   access gate  x-product, x-cohort-*, x-drive-*  (set only from a verified grant)
 #   east-west    x-internal-token  (service-to-service trust anchor)
 TRUSTED_PREFIXES = (
     "x-user", "x-roles", "x-tenant", "x-college",
     "x-product", "x-cohort", "x-drive",
+    "x-permissions", "x-scope", "x-branch",
     "x-internal",
 )
 
@@ -39,6 +43,10 @@ def forward(upstream_base: str, path: str, *, injected: dict, timeout: int) -> R
         if k.lower() not in HOP_BY_HOP and not k.lower().startswith(TRUSTED_PREFIXES)
     }
     out_headers.update(injected)
+    # Network hop (e.g. to the code runner on its own servers): prove the
+    # request came through the gateway. Runners started with
+    # REQUIRE_INTERNAL_TOKEN=1 refuse anything without it.
+    out_headers["X-Internal-Token"] = mint_service_token("gateway")
 
     upstream = _session.request(
         method=request.method,

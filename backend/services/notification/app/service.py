@@ -6,7 +6,10 @@ SMS/WhatsApp are designed-for and return 'not_configured' until adapters ship.""
 from __future__ import annotations
 
 import logging
+import os
 import string
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -132,6 +135,22 @@ def ensure_default_templates(db) -> None:
         log.exception("could not ensure default email templates")
 
 
+# Email/SMS from /notify/v1/send go out on this pool (NOTIFY_SYNC=1 sends inline,
+# e.g. in tests). Sized for a sign-in spike: each send is one provider call.
+_ASYNC_SEND = os.getenv("NOTIFY_SYNC") != "1"
+_pool: ThreadPoolExecutor | None = None
+_pool_lock = threading.Lock()
+
+
+def _sender() -> ThreadPoolExecutor:
+    global _pool
+    with _pool_lock:
+        if _pool is None:
+            _pool = ThreadPoolExecutor(max_workers=int(os.getenv("NOTIFY_SEND_WORKERS", "16")),
+                                       thread_name_prefix="notify-send")
+        return _pool
+
+
 class NotificationService:
     def __init__(self, email_provider: str = "null", sms_provider: str = "null"):
         from .providers import get_email_provider, get_sms_provider
@@ -218,6 +237,10 @@ class NotificationService:
         # Preference respect (critical templates always send).
         if not tmpl.critical and not self._channel_enabled(s, data.user_id, data.channel):
             n.status = "suppressed"
+        elif data.channel != "inapp" and _ASYNC_SEND:
+            # Delivered in the background after commit (see deliver_later): a
+            # slow mail server must never hold a web thread or a DB connection.
+            n.status = "queued"
         else:
             to = (data.variables or {}).get("email") or (data.variables or {}).get("phone")
             n.status = self._dispatch(data.channel, subject, body, to)
@@ -225,6 +248,30 @@ class NotificationService:
                 n.sent_at = datetime.now(tz=timezone.utc)
         s.flush()
         return {"id": n.id, "status": n.status, "channel": n.channel}
+
+    def deliver_later(self, db, notification_id: str) -> None:
+        """Send a queued notification on the background pool. Reads what it
+        needs, closes the DB session, talks to the provider, then records the
+        outcome in a second short session."""
+        def job():
+            try:
+                with db.session() as s:
+                    n = s.get(Notification, notification_id)
+                    if not n or n.status != "queued":
+                        return
+                    channel, subject, body = n.channel, n.subject, n.body
+                    p = n.payload or {}
+                    to = p.get("email") or p.get("phone")
+                status = self._dispatch(channel, subject, body, to)
+                with db.session() as s:
+                    n = s.get(Notification, notification_id)
+                    if n and n.status == "queued":
+                        n.status = status
+                        if status == "sent":
+                            n.sent_at = datetime.now(tz=timezone.utc)
+            except Exception:  # noqa: BLE001
+                log.exception("background delivery of %s failed", notification_id)
+        _sender().submit(job)
 
     def _dispatch(self, channel: str, subject, body, to: str | None = None) -> str:
         if channel == "inapp":

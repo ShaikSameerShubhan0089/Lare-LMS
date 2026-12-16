@@ -15,7 +15,10 @@ from sqlalchemy import select
 app = build_app()
 db = app.extensions["db"]
 c = app.test_client()
-CO = {"X-User-Id": "u-co", "X-Roles": "company_admin"}
+# Identity as the gateway injects it from a real token: roles plus the
+# permissions and scope the auth seed grants those roles (auth/app/seed.py).
+# Reading/verifying the audit trail is platform-tier: super admin only.
+CO = {"X-User-Id": "u-co", "X-Roles": "super_admin", "X-Scope-Level": "platform"}
 STUD = {"X-User-Id": "u-stud", "X-Roles": "student"}
 fails = []
 PART = "drive:drive-1"
