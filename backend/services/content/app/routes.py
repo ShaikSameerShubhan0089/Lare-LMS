@@ -7,8 +7,12 @@ from __future__ import annotations
 from flask import Blueprint, current_app, request
 from pydantic import ValidationError
 
-from lare_common.auth_context import current_identity, require_roles
-from lare_common.errors import BadRequest
+from sqlalchemy import text
+
+from lare_common.auth_context import (
+    current_identity, manageable_branch_scopes, require_permission, require_roles,
+)
+from lare_common.errors import BadRequest, Forbidden
 from lare_common.responses import created, ok
 
 from .schemas import ContentIn, GateIn, ProgressIn
@@ -16,8 +20,10 @@ from .service import ContentService
 
 bp = Blueprint("content", __name__)
 
-AUTHOR = ("super_admin", "company_admin", "trainer")
-READ = ("super_admin", "company_admin", "college_admin", "trainer", "student")
+# Authoring is permission-gated so trainers (lms.curriculum.manage) and faculty
+# (academic.course.manage) can both add materials — not just platform admins.
+AUTHOR_PERMS = ("lms.curriculum.manage", "academic.course.manage")
+READ = ("super_admin", "company_admin", "college_admin", "trainer", "faculty", "student")
 
 
 def _svc() -> ContentService:
@@ -37,10 +43,20 @@ def _parse(model, payload):
 
 
 @bp.post("/lms/v1/content")
-@require_roles(*AUTHOR)
+@require_permission(*AUTHOR_PERMS)
 def create():
     data = _parse(ContentIn, request.get_json(silent=True))
     with _db().session() as s:
+        # A scoped author can only add materials to a topic whose module targets a
+        # branch they're assigned to. Resolve the lesson's module audience.
+        allowed = manageable_branch_scopes(s)
+        if allowed is not None:
+            row = s.execute(text(
+                "SELECT m.branch_scope FROM curriculum.lessons l "
+                "JOIN curriculum.modules m ON m.id = l.module_id WHERE l.id = :lid"),
+                {"lid": data.lesson_id}).first()
+            if not row or row[0] not in allowed:
+                raise Forbidden("You can only add materials for your assigned branches")
         return created(_svc().out(_svc().create(s, data)))
 
 
@@ -55,7 +71,7 @@ def list_content():
 
 
 @bp.post("/lms/v1/content/<cid>/gate")
-@require_roles(*AUTHOR)
+@require_permission(*AUTHOR_PERMS)
 def add_gate(cid):
     data = _parse(GateIn, request.get_json(silent=True))
     with _db().session() as s:

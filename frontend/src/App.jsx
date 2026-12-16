@@ -86,9 +86,30 @@ function Protected({ children, product, bare, roles, skipGate }) {
 const DRIVE_STAFF = ["super_admin", "company_admin", "recruiter", "college_admin"];
 const LMS_STAFF = ["super_admin", "college_admin", "trainer", "content_manager"];
 
+// Platform administration (RBAC, and later the Super Admin portal). The backend
+// enforces the actual capability via granular permissions; this is the coarse
+// route gate on top of that.
+const PLATFORM_ADMIN = ["super_admin", "company_admin"];
+
 const lms = (el) => <Protected product="lms">{el}</Protected>;
 const lmsStaff = (el) => (
   <Protected product="lms" roles={LMS_STAFF}>{el}</Protected>
+);
+const platformAdmin = (el) => (
+  <Protected product="lms" roles={PLATFORM_ADMIN}>{el}</Protected>
+);
+// Institution analytics — leadership & academic roles. The backend clips every
+// rollup to the caller's scope, so the same page serves each role's own view.
+const ANALYTICS_ROLES = ["super_admin", "company_admin", "college_admin",
+  "principal", "dean", "hod", "tpo", "faculty", "trainer"];
+const analyticsView = (el) => (
+  <Protected product="lms" roles={ANALYTICS_ROLES}>{el}</Protected>
+);
+// Content authoring — admins, trainers and faculty (backend enforces the
+// academic.course.manage / lms.curriculum.manage permission).
+const CONTENT_AUTHORS = ["super_admin", "company_admin", "college_admin", "trainer", "faculty", "hod"];
+const contentAuthor = (el) => (
+  <Protected product="lms" roles={CONTENT_AUTHORS}>{el}</Protected>
 );
 const drive = (el) => <Protected product="drive">{el}</Protected>;
 const driveStaff = (el) => (
@@ -119,6 +140,7 @@ export default function App() {
       {/* Access Gate — students validate their class Access ID before entry. */}
       <Route path="/lms/access-gate" element={<Protected product="lms" bare skipGate><AccessGate /></Protected>} />
       <Route path="/lms" element={lms(<Dashboard />)} />
+      <Route path="/lms/roadmap" element={lms(<StudentHome />)} />
       <Route path="/lms/learning" element={lms(<MyLearning />)} />
       <Route path="/lms/assessments" element={lms(<Assessments />)} />
       <Route path="/lms/skill-map" element={lms(<SkillMap />)} />
@@ -134,11 +156,18 @@ export default function App() {
       <Route path="/lms/achievements" element={lms(<Achievements />)} />
       <Route path="/lms/tutor" element={lms(<Tutor />)} />
       <Route path="/lms/certificates" element={lms(<Certificates />)} />
-      <Route path="/lms/analytics" element={lms(<Analytics />)} />
       <Route path="/lms/admin" element={lmsStaff(<AdminConsole />)} />
       <Route path="/lms/curriculum" element={lmsStaff(<CurriculumStudio />)} />
       <Route path="/lms/trainer" element={lmsStaff(<TrainerConsole />)} />
       <Route path="/lms/access-codes" element={lmsStaff(<AccessCodes />)} />
+      <Route path="/lms/roles" element={platformAdmin(<RolesPermissions />)} />
+      <Route path="/lms/users" element={platformAdmin(<UserManagement />)} />
+      <Route path="/lms/institution-analytics" element={analyticsView(<AnalyticsExplorer />)} />
+      <Route path="/lms/placement" element={analyticsView(<PlacementAnalytics />)} />
+      <Route path="/lms/audit" element={platformAdmin(<AuditLog />)} />
+      <Route path="/lms/course-builder" element={contentAuthor(<CourseBuilder />)} />
+      {/* Deep links to the individual studios still resolve; the nav uses Course Builder. */}
+      <Route path="/lms/content-studio" element={contentAuthor(<ContentStudio />)} />
       <Route path="/lms/notifications" element={lms(<Notifications />)} />
       <Route path="/lms/profile" element={lms(<LearnProfile />)} />
       <Route path="/lms/settings" element={lms(<Settings />)} />

@@ -72,6 +72,41 @@ DEFAULT_EMAIL_TEMPLATES = [
      "    {token}\n\n"
      "Entering this code verifies your email and activates your account.\n\n"
      "If you did not create a LARE account, you can safely ignore this email." + SIGNATURE),
+    # Interview scheduling — sent to the candidate with their joining details.
+    # Vars from Interview's schedule flow: {name, stage, mode, slot, link, company}.
+    ("interview_scheduled", "Congratulations! Your interview is scheduled",
+     "Dear {name},\n\n"
+     "Greetings from LARE!\n\n"
+     "Congratulations on being shortlisted for the {stage} interview. We are "
+     "pleased to confirm your interview and look forward to interacting with you.\n\n"
+     "Your interview details:\n\n"
+     "    Stage:        {stage} interview\n"
+     "    Mode:         {mode}\n"
+     "    Date & time:  {slot}\n"
+     "    Join link:    {link}\n\n"
+     "Please join a few minutes early using the link above, keep your resume and "
+     "documents ready, and make sure you have a stable internet connection and a "
+     "quiet space.\n\n"
+     "Do take some time to prepare well and revise your fundamentals — we are "
+     "confident you will do wonderfully. Wishing you all the very best for your "
+     "interview!" + SIGNATURE),
+    # Interview assignment — sent to the interviewer/panelist.
+    # Vars: {name, candidate, stage, mode, slot, link}.
+    ("interview_assigned", "Interview assignment",
+     "Dear {name},\n\n"
+     "Greetings from LARE!\n\n"
+     "You have been assigned to conduct the following interview. Thank you for "
+     "taking the time to support our recruitment process.\n\n"
+     "Interview details:\n\n"
+     "    Candidate:    {candidate}\n"
+     "    Stage:        {stage} interview\n"
+     "    Mode:         {mode}\n"
+     "    Date & time:  {slot}\n"
+     "    Join link:    {link}\n\n"
+     "Kindly be available at the scheduled time and join using the link above. "
+     "We would be grateful if you could review the candidate's profile beforehand "
+     "and share your feedback after the session.\n\n"
+     "Thank you once again for your valuable time and support." + SIGNATURE),
 ]
 
 

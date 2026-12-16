@@ -163,6 +163,16 @@ export const api = {
     request("/auth/v1/logout", { method: "POST", auth: false, body: { refresh_token } }),
   me: () => request("/auth/v1/me"),
 
+  // ---- RBAC administration (roles & permissions) ----
+  listRoles: () => request("/auth/v1/roles"),
+  listPermissions: () => request("/auth/v1/permissions"),
+  createRole: (body) => request("/auth/v1/roles", { method: "POST", body }),
+  cloneRole: (id, body) => request(`/auth/v1/roles/${id}/clone`, { method: "POST", body }),
+  updateRole: (id, body) => request(`/auth/v1/roles/${id}`, { method: "PATCH", body }),
+  deleteRole: (id) => request(`/auth/v1/roles/${id}`, { method: "DELETE" }),
+  assignRole: (body) => request("/auth/v1/roles/assign", { method: "POST", body }),
+  unassignRole: (body) => request("/auth/v1/roles/unassign", { method: "POST", body }),
+
   // ---- LMS Access Gate ----
   validateAccess: (code) => request("/lms/v1/access/validate", { method: "POST", body: { code } }),
   myAccess: () => request("/lms/v1/access/me"),
@@ -333,6 +343,7 @@ export const api = {
   setPpo: (id, body) => request(`/drive/v1/drives/${id}/ppo-config`, { method: "POST", body }),
 
   // ---- Interview (recruiter) ----
+  resolveCandidates: (ids) => request(`/drive/v1/candidates/resolve?ids=${(ids || []).join(",")}`),
   scheduleInterview: (body) => request("/drive/v1/interviews/schedule", { method: "POST", body }),
   allocateInterview: (id, interviewer_id) => request(`/drive/v1/interviews/${id}/allocate`, { method: "POST", body: { interviewer_id } }),
   rateInterview: (id, body) => request(`/drive/v1/interviews/${id}/rate`, { method: "POST", body }),
@@ -438,7 +449,35 @@ export const api = {
   colleges: () => request("/lms/v1/colleges"),
   createCollege: (body) => request("/lms/v1/colleges", { method: "POST", body }),
   collegeCohorts: (cid) => request(`/lms/v1/colleges/${cid}/cohorts`),
+  collegeBranches: (cid) => request(`/lms/v1/colleges/${cid}/branches`),
   createCohort: (cid, body) => request(`/lms/v1/colleges/${cid}/cohorts`, { method: "POST", body }),
+
+  // ---- Audit trail (Super Admin) ----
+  auditLogs: (params = {}) => {
+    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+    return request(`/audit/v1/logs${qs ? `?${qs}` : ""}`);
+  },
+  auditVerify: (partitionKey = "platform") =>
+    request(`/audit/v1/logs/verify?partition_key=${encodeURIComponent(partitionKey)}`),
+
+  // ---- User administration (Super Admin portal) ----
+  adminUsers: (params = {}) => {
+    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+    return request(`/auth/v1/admin/users${qs ? `?${qs}` : ""}`);
+  },
+  adminUser: (id) => request(`/auth/v1/admin/users/${id}`),
+  createUser: (body) => request("/auth/v1/admin/users", { method: "POST", body }),
+  setUserStatus: (id, status) => request(`/auth/v1/admin/users/${id}/status`, { method: "POST", body: { status } }),
+
+  // ---- Student home (dashboard + year-wise roadmap) ----
+  studentHome: () => request("/lms/v1/students/me/home"),
+  moduleResources: (mid) => request(`/lms/v1/students/modules/${mid}/resources`),
+
+  // ---- Hierarchical analytics (Platform → College → Branch → Section → Student) ----
+  rosterRollup: (level = "platform", parentId) =>
+    request(`/lms/v1/roster/rollup?level=${level}${parentId ? `&parent_id=${parentId}` : ""}`),
+  placementRollup: (level = "platform", parentId) =>
+    request(`/lms/v1/placement/rollup?level=${level}${parentId ? `&parent_id=${parentId}` : ""}`),
 
   // ---- Learner roster (TPO / College Admin) ----
   learners: (params = "") => request(`/lms/v1/learners${params}`),
@@ -452,6 +491,11 @@ export const api = {
   addYear: (cid, body) => request(`/lms/v1/curricula/${cid}/years`, { method: "POST", body }),
   addModule: (yid, body) => request(`/lms/v1/years/${yid}/modules`, { method: "POST", body }),
   addLesson: (mid, body) => request(`/lms/v1/modules/${mid}/lessons`, { method: "POST", body }),
+  addModuleToYear: (yid, body) => request(`/lms/v1/years/${yid}/modules`, { method: "POST", body }),
+  authoringScopes: () => request("/lms/v1/authoring/scopes"),
+  // content resources on a lesson/topic
+  createContent: (body) => request("/lms/v1/content", { method: "POST", body }),
+  listContent: (lessonId) => request(`/lms/v1/content?lesson_id=${lessonId}`),
   getLesson: (lid) => request(`/lms/v1/lessons/${lid}`),
   setLessonContent: (lid, content) => request(`/lms/v1/lessons/${lid}/content`, { method: "PUT", body: { content } }),
   gradeLessonCheck: (lid, block_id, choice) =>
