@@ -7,18 +7,21 @@ import requests
 from flask import Flask, g, jsonify, request
 from flask_cors import CORS
 
+from lare_common import inproc
+from lare_common.config import assert_production_safe
 from lare_common.errors import register_error_handlers
 from lare_common.responses import error_payload
 from lare_common.security import decode_token
 
 from .config import GatewayConfig
-from .proxy import forward
+from .proxy import forward, forward_inproc
 from .ratelimit import RateLimiter
 from .routing import Router
 
 
 def build_app() -> Flask:
     cfg = GatewayConfig()
+    assert_production_safe(cfg)
     app = Flask(cfg.SERVICE_NAME)
     app.config["LARE"] = cfg
     CORS(app, origins=cfg.CORS_ORIGINS, supports_credentials=True)
@@ -31,7 +34,10 @@ def build_app() -> Flask:
         ident = getattr(g, "identity_claims", None)
         if ident:
             return f"user:{ident['sub']}"
-        return f"ip:{request.headers.get('X-Forwarded-For', request.remote_addr)}"
+        # X-Real-IP is overwritten by our nginx with the connecting address, so a
+        # client cannot choose it. X-Forwarded-For is client-appendable and must
+        # never key the limiter (rotating it would bypass login rate limits).
+        return f"ip:{request.headers.get('X-Real-IP') or request.remote_addr}"
 
     @app.get("/health")
     def health():
@@ -39,9 +45,19 @@ def build_app() -> Flask:
 
     @app.get("/ready")
     def ready():
-        # Aggregate upstream readiness (best-effort, short timeout).
+        # Aggregate upstream readiness. Internal only: it fans out to every
+        # service, so a public caller could use it to tie up gateway threads and
+        # map the internal topology. Requires an east-west service token.
+        from lare_common.internal import verify_service_token
+        try:
+            verify_service_token(request.headers.get("X-Internal-Token", ""))
+        except Exception:  # noqa: BLE001
+            return jsonify(error_payload("route_not_found", "Unknown route")), 404
         results = {}
         for key, base in cfg.UPSTREAMS.items():
+            if inproc.get(key) is not None:  # loaded in this process
+                results[key] = True
+                continue
             try:
                 r = requests.get(base.rstrip("/") + "/health", timeout=1.5)
                 results[key] = r.ok
@@ -54,6 +70,7 @@ def build_app() -> Flask:
         full = "/" + path
 
         # Resolve upstream first (unknown route -> 404 without leaking topology).
+        upstream_key = router.resolve_key(full)
         upstream = router.resolve(full)
         if upstream is None:
             return jsonify(error_payload("route_not_found", "Unknown route")), 404
@@ -114,7 +131,7 @@ def build_app() -> Flask:
                 valid = False
                 if grant:
                     try:
-                        gclaims = jwt.decode(grant, cfg.INTERNAL_JWT_SECRET, algorithms=["HS256"])
+                        gclaims = jwt.decode(grant, cfg.access_grant_secret, algorithms=["HS256"])
                         if (gclaims.get("scope") == "lms_access"
                                 and gclaims.get("sub") == claims.get("sub")):
                             valid = True
@@ -138,7 +155,7 @@ def build_app() -> Flask:
                 valid = False
                 if grant:
                     try:
-                        gclaims = jwt.decode(grant, cfg.INTERNAL_JWT_SECRET, algorithms=["HS256"])
+                        gclaims = jwt.decode(grant, cfg.access_grant_secret, algorithms=["HS256"])
                         if (gclaims.get("scope") == "drive_access"
                                 and gclaims.get("sub") == claims.get("sub")):
                             valid = True
@@ -162,6 +179,9 @@ def build_app() -> Flask:
         timeout = cfg.PROXY_TIMEOUT
         if any(full.startswith(p) for p in cfg.SLOW_ROUTES):
             timeout = cfg.SLOW_TIMEOUT
+        local_app = inproc.get(upstream_key)
+        if local_app is not None:  # monolith: the service lives in this process
+            return forward_inproc(local_app, full, injected=injected)
         try:
             return forward(upstream, full, injected=injected, timeout=timeout)
         except requests.Timeout:

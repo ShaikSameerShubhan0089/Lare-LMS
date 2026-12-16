@@ -36,8 +36,8 @@ r = c.post("/drive/v1/exams", headers=CO, json={
     "drive_id": "drive-1", "title": "TCS NQT Mock", "total_time_min": 60, "nav_rule": "free",
     "sections": [
         {"title": "Aptitude", "order": 1, "questions": [
-            {"id": "q1", "type": "mcq", "stem": "2+2?", "options": [{"id": "a"}, {"id": "b"}], "weight": 1},
-            {"id": "q2", "type": "mcq", "stem": "3+3?", "options": [], "weight": 1}]},
+            {"id": "q1", "type": "mcq", "stem": "2+2?", "options": [{"id": "a", "text": "3"}, {"id": "b", "text": "4"}], "weight": 1},
+            {"id": "q2", "type": "mcq", "stem": "3+3?", "options": [{"id": "a", "text": "6"}, {"id": "b", "text": "9"}], "weight": 1}]},
         {"title": "Coding", "order": 2, "questions": [
             {"id": "q3", "type": "coding", "stem": "Reverse a string", "weight": 5}]},
     ]})

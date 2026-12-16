@@ -405,7 +405,7 @@ export default function Landing() {
           </div>
           <div className="flex items-center gap-3 text-center sm:text-right">
             <img
-              src="/brand/lare-parent.png"
+              src="/brand/lare-parent.webp"
               alt="LARE Consulting & Technology Pvt. Ltd."
               className="h-16 w-16 object-contain rounded-lg"
             />

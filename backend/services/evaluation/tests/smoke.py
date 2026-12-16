@@ -6,6 +6,17 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from app.factory import build_app
+from app.service import EvaluationService
+
+# Coding items are graded by running the submission against the key's cases
+# in the Coding service. Stub that call: the submitted "code" says how many of
+# the 5 cases pass, e.g. "PASS:3".
+def _fake_run(self, language, code, cases):
+    return int(code.split(":")[1]), len(cases), False
+EvaluationService._run_coding = _fake_run
+
+def coding(passes):
+    return {"code": f"PASS:{passes}", "language": "python"}
 
 app = build_app()
 c = app.test_client()
@@ -31,7 +42,8 @@ r = c.post("/drive/v1/evaluations/keys", headers=CO, json={
     "items": [
         {"question_id": "q1", "type": "mcq", "correct": {"option": "b"}, "weight": 1},
         {"question_id": "q2", "type": "multi", "correct": {"options": ["a", "c"]}, "weight": 1},
-        {"question_id": "q3", "type": "coding", "correct": {}, "weight": 5}]})
+        {"question_id": "q3", "type": "coding", "correct": {}, "weight": 5,
+         "cases": [{"input": str(i), "expected": str(i)} for i in range(5)]}]})
 show("register key", r)
 if r.status_code != 201: fails.append("key")
 
@@ -43,8 +55,7 @@ if r.status_code != 403: fails.append("rbac")
 # candidate A: q1 correct, q2 correct, q3 coding 5/5 -> total 7/7 = 100%
 r = c.post("/drive/v1/evaluations/run", headers=CO, json={
     "exam_id": EXAM, "session_id": "sess-A", "candidate_id": "cand-A",
-    "answers": {"q1": {"option": "b"}, "q2": {"options": ["a", "c"]}},
-    "coding_scores": {"q3": 5}})
+    "answers": {"q1": {"option": "b"}, "q2": {"options": ["a", "c"]}, "q3": coding(5)}})
 b = show("evaluate A (100%)", r)
 if b["data"]["percentage"] != 100.0 or b["data"]["accuracy"] != 100.0 or b["data"]["passed"] is not True:
     fails.append("evalA")
@@ -52,15 +63,14 @@ if b["data"]["percentage"] != 100.0 or b["data"]["accuracy"] != 100.0 or b["data
 # candidate B: q1 wrong(-0.25), q2 correct(1), q3 coding 2/5 -> total = -0.25+1+2 = 2.75/7 = 39.3%
 r = c.post("/drive/v1/evaluations/run", headers=CO, json={
     "exam_id": EXAM, "session_id": "sess-B", "candidate_id": "cand-B",
-    "answers": {"q1": {"option": "a"}, "q2": {"options": ["a", "c"]}},
-    "coding_scores": {"q3": 2}})
+    "answers": {"q1": {"option": "a"}, "q2": {"options": ["a", "c"]}, "q3": coding(2)}})
 b = show("evaluate B (negative marking)", r)
 if b["data"]["total"] != 2.75 or b["data"]["passed"] is not False: fails.append("evalB-neg")
 
 # candidate C: all wrong/empty -> total floored at 0
 r = c.post("/drive/v1/evaluations/run", headers=CO, json={
     "exam_id": EXAM, "session_id": "sess-C", "candidate_id": "cand-C",
-    "answers": {"q1": {"option": "a"}, "q2": {"options": ["b"]}}, "coding_scores": {}})
+    "answers": {"q1": {"option": "a"}, "q2": {"options": ["b"]}}})
 b = show("evaluate C (floored 0)", r)
 if b["data"]["total"] != 0.0: fails.append("floor")
 
@@ -78,11 +88,10 @@ byq = {x["question_id"]: x for x in b["data"]}
 if byq["q1"]["correct_ratio"] != 0.33 or byq["q2"]["correct_ratio"] != 0.67:
     fails.append("difficulty")
 
-# re-evaluate A after fixing coding score (say partial) -> version bump
+# re-evaluate A with a partial coding result (3/5 cases) -> version bump
 r = c.post("/drive/v1/evaluations/sess-A/reevaluate", headers=CO, json={
     "exam_id": EXAM, "session_id": "sess-A", "candidate_id": "cand-A",
-    "answers": {"q1": {"option": "b"}, "q2": {"options": ["a", "c"]}},
-    "coding_scores": {"q3": 3}})
+    "answers": {"q1": {"option": "b"}, "q2": {"options": ["a", "c"]}, "q3": coding(3)}})
 b = show("re-evaluate A", r)
 if b["data"]["version"] != 2 or b["data"]["total"] != 5.0: fails.append("reeval")
 

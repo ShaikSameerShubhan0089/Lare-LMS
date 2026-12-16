@@ -59,9 +59,17 @@ def seed(db, cfg: AuthConfig) -> None:
 
         # Initial super admin
         admin_email = os.getenv("SEED_ADMIN_EMAIL", "admin@lareitcloudsolutions.com").lower()
-        admin_pw = os.getenv("SEED_ADMIN_PASSWORD", "ChangeMe#123")
+        admin_pw = os.getenv("SEED_ADMIN_PASSWORD", "")
+        prod = cfg.ENV == "production"
+        if not prod and not admin_pw:
+            admin_pw = "ChangeMe#123"  # dev-only convenience
         admin = s.execute(select(User).where(User.email == admin_email)).scalar_one_or_none()
-        if not admin:
+        if admin:
+            print(f"[seed] super admin already exists: {admin_email}")
+        elif prod and len(admin_pw) < 12:
+            # Never create a production super admin with a known or weak password.
+            print("[seed] super admin NOT created: set SEED_ADMIN_PASSWORD (12+ chars) and re-run seed")
+        else:
             admin = User(
                 id=new_id(),
                 email=admin_email,
@@ -75,8 +83,7 @@ def seed(db, cfg: AuthConfig) -> None:
             s.flush()
             s.add(UserRole(id=new_id(), user_id=admin.id,
                            role_id=role_map["super_admin"].id, college_id=None))
-            print(f"[seed] created super admin: {admin_email} / {admin_pw}")
-        else:
-            print(f"[seed] super admin already exists: {admin_email}")
+            shown = "<from SEED_ADMIN_PASSWORD>" if prod else admin_pw
+            print(f"[seed] created super admin: {admin_email} / {shown}")
 
     print("[seed] roles & permissions ready")

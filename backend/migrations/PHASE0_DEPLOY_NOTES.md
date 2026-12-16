@@ -15,12 +15,8 @@ or deployed. Run these steps on the server after you pull the code.
 
 ## 1. Database migration
 ```bash
-# creates the two NEW tables (coding_vivas, study_plans)
-cd backend/services/coding      && python manage.py init-db
-cd backend/services/assessment  && python manage.py init-db
-
-# adds the NEW columns on existing tables (init-db does not alter columns)
-psql "$DATABASE_URL" -f backend/migrations/phase0_completion.sql
+# Schema: nothing to run by hand. init-db (run on every deploy) creates the
+# tables, columns and indexes; see backend/migrations/README.md.
 ```
 
 ## 2. Seed the practice bank (real problems)

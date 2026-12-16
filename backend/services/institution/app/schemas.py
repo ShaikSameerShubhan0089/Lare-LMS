@@ -58,6 +58,7 @@ class AssignmentIn(BaseModel):
 
 class ConfigIn(BaseModel):
     passing_threshold: int = Field(ge=0, le=100)
+    min_cohort_size: int = Field(ge=1)
 
 
 class AccessCodeIn(BaseModel):
@@ -72,4 +73,3 @@ class AccessCodeStatusIn(BaseModel):
 
 class AccessValidateIn(BaseModel):
     code: str = Field(min_length=3, max_length=40)
-    min_cohort_size: int = Field(ge=1)

@@ -1,26 +1,24 @@
 #!/usr/bin/env bash
-# One-shot redeploy for the AWS box. Pulls the latest code, restarts every
-# backend service (so new routes / notifications / email / any server code is
-# actually loaded), rebuilds the SPA, and publishes it into the nginx web root.
+# One-shot redeploy for the AWS box: pull, restart the two backend units
+# (lare-coding, lare-app), publish the SPA into the nginx web root.
 #
 #   cd ~/larelms/Lare-LMS
-#   chmod +x redeploy.sh      # once
-#   ./redeploy.sh             # full redeploy
+#   ./redeploy.sh
 #
-# Deps are NOT installed by default (the venv/node_modules are stable and the
-# install step is slow + memory-hungry). Pass DEPS=1 only when requirements or
-# package-lock actually changed.
+# First time on a box: sudo ./deploy/install-systemd.sh (see deploy/README.md).
 #
 # Flags (env vars):
 #   WEB_ROOT=/var/www/lare   nginx `root` for the SPA (default shown)
 #   NO_PULL=1                skip `git pull` (already pulled)
-#   DEPS=1                   run pip install + npm ci (only when deps changed)
-#   NO_DEPS=1                (kept for compatibility; deps are already off by default)
-#   BACKEND_ONLY=1           restart services only, skip the frontend build
-#   FRONTEND_ONLY=1          build+publish SPA only, don't touch services
+#   DEPS=1                   pip install + npm ci (only when deps changed)
+#   DIST=path.tar.gz         publish a prebuilt SPA (e.g. the `frontend-dist`
+#                            artifact from CI) instead of building on this box
+#   BACKEND_ONLY=1           restart the backend only, skip the frontend
+#   FRONTEND_ONLY=1          publish the SPA only, don't touch the backend
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WEB_ROOT="${WEB_ROOT:-/var/www/lare}"
+VENV="$ROOT/backend/venv"
 
 cd "$ROOT"
 if [[ "${NO_PULL:-0}" != "1" ]]; then
@@ -30,54 +28,55 @@ fi
 
 # --------------------------- backend ---------------------------------------
 if [[ "${FRONTEND_ONLY:-0}" != "1" ]]; then
-  cd "$ROOT/backend"
-  if   [[ -f venv/bin/activate  ]]; then source venv/bin/activate
-  elif [[ -f .venv/bin/activate ]]; then source .venv/bin/activate
+  if [[ "${DEPS:-0}" == "1" ]]; then
+    echo "==> pip install"
+    "$VENV/bin/pip" install -q -r backend/requirements.txt
+    "$VENV/bin/pip" install -q -e backend/libs
   fi
-
-  if [[ "${DEPS:-0}" == "1" && "${NO_DEPS:-0}" != "1" ]]; then
-    echo "==> pip install (base + per-service requirements)"
-    pip install -q -r requirements-base.txt || true
-    for d in services/*/; do
-      [[ -f "$d/requirements.txt" ]] && pip install -q -r "$d/requirements.txt" || true
-    done
+  if ! systemctl list-unit-files lare-app.service --no-legend | grep -q lare-app; then
+    echo "lare-app is not installed: run  sudo ./deploy/install-systemd.sh  once" >&2
+    exit 1
   fi
-
-  echo "==> restart backend services (loads new code)"
-  ./stop-all.sh || true
-  pkill -f "manage.py serve" 2>/dev/null || true
-  sleep 2
-  ./run-all.sh
+  echo "==> restart backend (lare-coding, lare-app)"
+  sudo systemctl restart lare-coding lare-app
 fi
 
 # --------------------------- frontend --------------------------------------
 if [[ "${BACKEND_ONLY:-0}" != "1" ]]; then
-  cd "$ROOT/frontend"
-  # Install deps when explicitly asked, or whenever node_modules is missing
-  # (e.g. it was removed to reclaim disk) — otherwise `vite` won't be found.
-  if { [[ "${DEPS:-0}" == "1" && "${NO_DEPS:-0}" != "1" ]] || [[ ! -d node_modules ]]; }; then
-    echo "==> npm ci (installing frontend deps)"
-    npm ci
+  if [[ -n "${DIST:-}" ]]; then
+    echo "==> publish prebuilt SPA from $DIST"
+    tmp="$(mktemp -d)"
+    tar -xzf "$DIST" -C "$tmp"
+    sudo rsync -a --delete "$tmp/" "$WEB_ROOT/"
+    rm -rf "$tmp"
+  else
+    cd "$ROOT/frontend"
+    if [[ "${DEPS:-0}" == "1" || ! -d node_modules ]]; then
+      echo "==> npm ci"
+      npm ci
+    fi
+    echo "==> build SPA"
+    # Cap node's heap so a small box is less likely to OOM mid-build. Building
+    # in CI and passing DIST=... avoids building here at all.
+    export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1024}"
+    npm run build
+    sudo rsync -a --delete "$ROOT/frontend/dist/" "$WEB_ROOT/"
   fi
-  echo "==> build SPA"
-  # Cap node's heap so a low-RAM box is less likely to get OOM-killed mid-build.
-  # (Best fix is swap on the box: see backend/AWS_DEPLOY.md.)
-  export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1024}"
-  npm run build
-  echo "==> publish SPA to $WEB_ROOT"
-  sudo rsync -a --delete "$ROOT/frontend/dist/" "$WEB_ROOT/"
-  sudo systemctl daemon-reload 2>/dev/null || true
   sudo systemctl reload nginx
 fi
 
 # --------------------------- verify ----------------------------------------
 echo ""
 echo "==> redeploy complete"
-if [[ "${BACKEND_ONLY:-0}" != "1" ]]; then
-  echo "    SPA bundle : $(grep -o 'assets/index-[^\"]*\.js' "$WEB_ROOT/index.html" 2>/dev/null || echo '??')"
-fi
 if [[ "${FRONTEND_ONLY:-0}" != "1" ]]; then
-  echo "    gateway    : $(curl -s http://127.0.0.1:8000/health 2>/dev/null || echo 'HEALTH CHECK FAILED')"
-  echo "    services   : $(pgrep -fc 'manage.py serve' 2>/dev/null || echo 0) processes running"
+  for i in $(seq 1 30); do   # init-db + loading services takes a few seconds
+    curl -fs http://127.0.0.1:8000/health >/dev/null 2>&1 && break
+    sleep 1
+  done
+  echo "    app    : $(curl -s http://127.0.0.1:8000/health 2>/dev/null || echo 'HEALTH CHECK FAILED - tail -n 50 /var/log/lare/app.log')"
+  echo "    coding : $(curl -s http://127.0.0.1:8016/health 2>/dev/null || echo 'HEALTH CHECK FAILED - tail -n 50 /var/log/lare/coding.log')"
+fi
+if [[ "${BACKEND_ONLY:-0}" != "1" ]]; then
+  echo "    SPA    : $(grep -o 'assets/index-[^\"]*\.js' "$WEB_ROOT/index.html" 2>/dev/null || echo '??')"
 fi
 echo "    Now hard-refresh the browser (Ctrl+Shift+R)."

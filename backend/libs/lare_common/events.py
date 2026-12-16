@@ -18,9 +18,12 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 import time
 import uuid
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 
 from flask import Blueprint, g, request
@@ -77,18 +80,37 @@ class Event:
         return asdict(self)
 
 
+# Redis stream retention (approximate; trimmed on every XADD). Consumers ack
+# within seconds, so this is days of history, never unbounded growth.
+STREAM_MAXLEN = int(os.getenv("EVENT_STREAM_MAXLEN", "100000"))
+# A message whose handler keeps failing is retried this many times, then moved
+# to the dead-letter stream (inspect with XRANGE lare:events:dead - +).
+MAX_DELIVERIES = int(os.getenv("EVENT_MAX_DELIVERIES", "5"))
+# Idle time before another consumer reclaims an unacked (failed/crashed) message.
+RECLAIM_IDLE_MS = int(os.getenv("EVENT_RECLAIM_IDLE_MS", "60000"))
+# Handlers run in parallel per service, so one slow event (e.g. grading a coding
+# answer) does not hold up every event behind it.
+EVENT_WORKERS = int(os.getenv("EVENT_WORKERS", "4"))
+
+# HTTP fan-out runs off the request thread: a slow or dead subscriber must not
+# add seconds to the publishing request.
+_FANOUT = ThreadPoolExecutor(max_workers=int(os.getenv("EVENT_FANOUT_WORKERS", "4")),
+                             thread_name_prefix="evbus-fanout")
+
+
 class EventBus:
     def __init__(self, service_name: str, cfg):
         self.service = service_name
         self.cfg = cfg
         self.stream = getattr(cfg, "EVENT_STREAM", "lare:events")
+        self.dead_stream = f"{self.stream}:dead"
         # Internal event delivery acts with broad internal roles so downstream
         # require_roles guards on any east-west follow-ups pass.
         self.client = ServiceClient(
             service_name, default_roles=["super_admin", "company_admin"], timeout=4
         )
         self._handlers: dict[str, list] = {}
-        self._recorder: list[Event] = []  # test hook
+        self._recorder: deque[Event] = deque(maxlen=200)  # test hook (bounded)
 
         want = getattr(cfg, "EVENT_BUS_BACKEND", "auto")
         self.redis = get_redis(getattr(cfg, "REDIS_URL", "")) if want in ("auto", "redis") else None
@@ -106,13 +128,23 @@ class EventBus:
     def on(self, event_type: str, handler) -> None:
         self._handlers.setdefault(event_type, []).append(handler)
 
-    def dispatch(self, event: Event) -> None:
-        """Run local handlers for an incoming event (ingest / consumer / memory)."""
-        for h in self._handlers.get(event.type, []) + self._handlers.get("*", []):
+    def _handlers_for(self, event: Event) -> list:
+        return self._handlers.get(event.type, []) + self._handlers.get("*", [])
+
+    def dispatch(self, event: Event, *, done: set[int] | None = None) -> set[int]:
+        """Run local handlers for an incoming event; return the indices of the
+        handlers that have now succeeded. Handlers in ``done`` already succeeded
+        on an earlier delivery and are skipped, so a retry never re-applies them."""
+        ok_idx = set(done or ())
+        for i, h in enumerate(self._handlers_for(event)):
+            if i in ok_idx:
+                continue
             try:
                 h(event.payload, event)
+                ok_idx.add(i)
             except Exception:  # noqa: BLE001 — one bad handler must not kill others
                 log.exception("handler error for %s", event.type)
+        return ok_idx
 
     # --- publication ----------------------------------------------------------
     def publish(self, event_type: str, payload: dict, *, key: str | None = None) -> Event:
@@ -123,20 +155,29 @@ class EventBus:
             return event
         if self.backend == "redis" and self.redis is not None:
             try:
-                self.redis.xadd(self.stream, {"e": json.dumps(event.as_dict())})
+                self.redis.xadd(self.stream, {"e": json.dumps(event.as_dict())},
+                                maxlen=STREAM_MAXLEN, approximate=True)
                 return event
             except Exception:  # noqa: BLE001 — fall back to http fan-out
                 log.warning("redis publish failed; falling back to http fan-out")
-        # http fan-out
+        # http fan-out, in the background
+        body = event.as_dict()
         for svc in subscribers_for(event_type):
-            delivered = self.client.try_post(svc, "/events/v1/ingest", event.as_dict())
-            if not delivered:
-                log.warning("event %s not delivered to %s", event_type, svc)
+            _FANOUT.submit(self._deliver_http, svc, body)
         return event
+
+    def _deliver_http(self, svc: str, body: dict) -> None:
+        if not self.client.try_post(svc, "/events/v1/ingest", body):
+            log.warning("event %s not delivered to %s", body.get("type"), svc)
 
     # --- redis consumer (prod) ------------------------------------------------
     def start_consumer(self) -> None:
-        """Spawn a daemon consumer-group reader (no-op without Redis)."""
+        """Spawn a daemon consumer-group reader (no-op without Redis).
+
+        Delivery is at-least-once: a message is acked only once every handler
+        has succeeded. Failed or orphaned messages are reclaimed after
+        RECLAIM_IDLE_MS and retried (skipping handlers that already succeeded);
+        after MAX_DELIVERIES they go to the dead-letter stream."""
         if self.backend != "redis" or self.redis is None or not self._handlers:
             return
         group = f"cg-{self.service}"
@@ -144,27 +185,79 @@ class EventBus:
             self.redis.xgroup_create(self.stream, group, id="$", mkstream=True)
         except Exception:  # noqa: BLE001 — group already exists
             pass
+        consumer = f"{self.service}-{os.getpid()}-{uuid.uuid4().hex[:4]}"
+        pool = ThreadPoolExecutor(max_workers=EVENT_WORKERS,
+                                  thread_name_prefix=f"evbus-{self.service}")
+
+        def _process(msg_id: str, fields: dict) -> None:
+            done_key = f"evdone:{group}:{msg_id}"
+            try:
+                event = Event(**json.loads(fields["e"]))
+            except Exception:  # noqa: BLE001 — malformed: retrying cannot help
+                log.exception("malformed event %s", msg_id)
+                self._dead_letter(group, msg_id, fields, "malformed")
+                return
+            done = {int(x) for x in (self.redis.smembers(done_key) or ())}
+            ok_idx = self.dispatch(event, done=done)
+            if len(ok_idx) == len(self._handlers_for(event)):
+                self.redis.xack(self.stream, group, msg_id)
+                self.redis.delete(done_key)
+            else:  # leave pending; remember which handlers already succeeded
+                if ok_idx:
+                    self.redis.sadd(done_key, *ok_idx)
+                    self.redis.expire(done_key, 86400)
+
+        def _run_batch(entries) -> None:
+            list(pool.map(lambda e: _process(*e), entries))
+
+        def _reclaim() -> None:
+            """Retry messages left pending (handler failed, or consumer died)."""
+            pending = self.redis.xpending_range(self.stream, group, min="-", max="+",
+                                                count=50, idle=RECLAIM_IDLE_MS)
+            if not pending:
+                return
+            retry = []
+            for p in pending:
+                if p["times_delivered"] >= MAX_DELIVERIES:
+                    entry = self.redis.xrange(self.stream, p["message_id"], p["message_id"])
+                    fields = entry[0][1] if entry else {}
+                    self._dead_letter(group, p["message_id"], fields, "max_deliveries")
+                else:
+                    retry.append(p["message_id"])
+            if retry:
+                claimed = self.redis.xclaim(self.stream, group, consumer,
+                                            min_idle_time=RECLAIM_IDLE_MS, message_ids=retry)
+                _run_batch([(mid, f) for mid, f in claimed if f])
 
         def _loop():
-            consumer = f"{self.service}-{uuid.uuid4().hex[:6]}"
+            last_reclaim = 0.0
             while True:
                 try:
+                    if time.time() - last_reclaim > RECLAIM_IDLE_MS / 1000:
+                        last_reclaim = time.time()
+                        _reclaim()
                     resp = self.redis.xreadgroup(
-                        group, consumer, {self.stream: ">"}, count=16, block=5000
+                        group, consumer, {self.stream: ">"}, count=16,
+                        block=min(5000, RECLAIM_IDLE_MS)
                     )
                     for _stream, entries in resp or []:
-                        for msg_id, fields in entries:
-                            try:
-                                data = json.loads(fields["e"])
-                                self.dispatch(Event(**data))
-                            finally:
-                                self.redis.xack(self.stream, group, msg_id)
+                        _run_batch(entries)
                 except Exception:  # noqa: BLE001
                     log.exception("consumer loop error")
                     time.sleep(1)
 
         threading.Thread(target=_loop, daemon=True, name=f"evbus-{self.service}").start()
         log.info("event consumer started for %s", self.service)
+
+    def _dead_letter(self, group: str, msg_id: str, fields: dict, reason: str) -> None:
+        try:
+            self.redis.xadd(self.dead_stream, {**fields, "group": group, "orig_id": msg_id,
+                                               "reason": reason}, maxlen=10000, approximate=True)
+            log.error("event %s moved to %s (%s, group %s)", msg_id, self.dead_stream,
+                      reason, group)
+        finally:
+            self.redis.xack(self.stream, group, msg_id)
+            self.redis.delete(f"evdone:{group}:{msg_id}")
 
 
 def setup_event_publisher(app, cfg) -> EventBus:

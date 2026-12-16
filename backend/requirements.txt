@@ -1,0 +1,19 @@
+# All Python dependencies for the LARE backend (the app process and the code
+# runner share one virtualenv). Install: pip install -r requirements.txt
+#                                        pip install -e libs
+Flask==3.1.0
+flask-cors==5.0.0
+SQLAlchemy>=2.0.43,<2.1
+psycopg[binary]>=3.2.10,<4
+PyJWT==2.10.1
+cryptography>=44.0.0        # RS256 JWTs
+bcrypt==4.2.1
+pydantic[email]>=2.13.4,<3
+python-dotenv==1.0.1
+requests==2.32.3
+redis==5.2.1                # event bus, rate limits
+gunicorn==23.0.0            # production server (Linux)
+waitress==3.0.2             # dev server (Windows / python -m monolith serve)
+boto3>=1.35.0               # S3 file storage
+google-genai>=1.0.0         # AI_PROVIDER=gemini
+anthropic>=0.40.0           # AI_PROVIDER=anthropic (optional)

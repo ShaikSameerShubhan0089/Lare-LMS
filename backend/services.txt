@@ -1,5 +1,8 @@
 # LARE platform service registry — name<TAB>dir<TAB>port
-# Consumed by run-all.ps1 / stop-all.ps1 / health.ps1 and the Procfile.
+# Consumed by monolith/loader.py: which services to load and their schemas.
+# Ports must match lare_common/internal.py and the gateway's UPSTREAMS (the
+# loader maps them to in-process apps by port); a port is actually listened on
+# only when a service runs on its own, e.g. the code runner on 8016.
 # Order matters: infra/auth first, then domains, then gateway last.
 auth	auth	8001
 institution	institution	8002
