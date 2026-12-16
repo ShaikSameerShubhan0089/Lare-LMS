@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -60,6 +61,29 @@ def _rlimit_preexec(mem_mb: int, cap_as: bool = True):
             pass
 
     return _apply
+
+
+def _clean_env(workdir: str) -> dict[str, str]:
+    """Minimal environment for untrusted code.
+
+    Submitted programs must NEVER inherit the service's environment: it holds
+    DATABASE_URL, JWT keys, INTERNAL_JWT_SECRET, AI and SMTP credentials, and a
+    program can simply print os.environ. Only what the toolchains need is kept.
+    """
+    env = {
+        "PATH": "/usr/local/bin:/usr/bin:/bin",
+        "HOME": workdir,
+        "TMPDIR": workdir,
+        "LANG": "C.UTF-8",
+        "LC_ALL": "C.UTF-8",
+    }
+    if os.name == "nt":  # Windows dev: executables need these to start at all
+        for k in ("SYSTEMROOT", "SystemRoot", "WINDIR", "COMSPEC", "PATHEXT"):
+            if os.environ.get(k):
+                env[k] = os.environ[k]
+        env["PATH"] = os.environ.get("PATH", "")
+        env["TEMP"] = env["TMP"] = workdir
+    return env
 
 
 # Per-language toolchain. {file, compile?, run, version, bin}
@@ -117,6 +141,19 @@ class Executor:
         return out
 
 
+# Global cap on simultaneous compile/run jobs in this process. Without it every
+# request thread can start a javac/g++ at once and starve the whole server.
+# Extra jobs wait (up to EXEC_QUEUE_WAIT_SEC) for a free slot.
+_EXEC_SLOTS = threading.BoundedSemaphore(
+    int(os.getenv("EXEC_MAX_CONCURRENCY", str(os.cpu_count() or 2))))
+_EXEC_QUEUE_WAIT_SEC = int(os.getenv("EXEC_QUEUE_WAIT_SEC", "60"))
+BUSY_MESSAGE = "execution queue is full; try again shortly"
+
+# Directories hidden from sandboxed code even though /etc is mounted: keys and
+# env files live here on the server (see deploy/README.md).
+_SECRET_DIRS = [d for d in os.getenv("SANDBOX_HIDE_DIRS", "/etc/lare").split(":") if d]
+
+
 class _BaseRunner(Executor):
     """Shared compile/run driver; subclasses only provide the sandbox wrap."""
 
@@ -125,6 +162,18 @@ class _BaseRunner(Executor):
 
     def run(self, language: str, code: str, stdin: str, timeout_sec: int,
             mem_mb: int = 256) -> RunResult:
+        if not _EXEC_SLOTS.acquire(timeout=_EXEC_QUEUE_WAIT_SEC):
+            # 503, never a RunResult: a "busy" run must not be graded as a
+            # failed test case. Callers (evaluation) retry or hold for review.
+            from lare_common.errors import ServiceUnavailable
+            raise ServiceUnavailable(BUSY_MESSAGE, code="executor_busy")
+        try:
+            return self._run(language, code, stdin, timeout_sec, mem_mb)
+        finally:
+            _EXEC_SLOTS.release()
+
+    def _run(self, language: str, code: str, stdin: str, timeout_sec: int,
+             mem_mb: int) -> RunResult:
         spec = _langs().get(language)
         if not spec:
             return RunResult("", f"language '{language}' unsupported", None, 0, False)
@@ -144,7 +193,8 @@ class _BaseRunner(Executor):
             if "compile" in spec:
                 try:
                     cp = subprocess.run(self._wrap(d, spec["compile"]), cwd=d,
-                                        capture_output=True, timeout=max(timeout_sec, 15))
+                                        env=_clean_env(d), capture_output=True,
+                                        timeout=max(timeout_sec, 15))
                     compile_log = cp.stderr.decode("utf-8", "replace")
                     if cp.returncode != 0:
                         return RunResult("", "Compilation failed", cp.returncode, 0,
@@ -156,14 +206,14 @@ class _BaseRunner(Executor):
             # run step
             start = time.perf_counter()
             try:
-                # Inherit the full environment (Windows executables need
-                # SYSTEMROOT etc.); the SandboxedExecutor's wrap provides the
-                # real isolation + clean env inside nsjail/bubblewrap in prod.
-                # preexec_fn (POSIX) applies the RLIMIT_AS memory cap.
+                # Clean environment: never pass the service's secrets to
+                # untrusted code (see _clean_env). preexec_fn (POSIX) applies the
+                # RLIMIT_AS memory cap.
                 kw = {"preexec_fn": preexec} if preexec else {}
                 proc = subprocess.run(
                     self._wrap(d, spec["run"]), input=stdin.encode("utf-8"),
-                    capture_output=True, timeout=timeout_sec, cwd=d, **kw,
+                    env=_clean_env(d), capture_output=True, timeout=timeout_sec,
+                    cwd=d, **kw,
                 )
                 ms = int((time.perf_counter() - start) * 1000)
                 err = proc.stderr.decode("utf-8", "replace")
@@ -197,13 +247,16 @@ class SandboxedExecutor(_BaseRunner):
             return [self.nsjail, "-Mo", "--quiet", "--disable_proc", "--iface_no_lo",
                     "--rlimit_as", str(self.mem_mb), "--rlimit_cpu", "10", "--cwd", workdir,
                     "--bindmount_ro", "/usr", "--bindmount", f"{workdir}:{workdir}", "--", *argv]
-        return [self.bwrap, "--unshare-all", "--die-with-parent", "--new-session",
+        return [self.bwrap, "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
+                "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin", "--setenv", "HOME", workdir,
                 "--ro-bind", "/usr", "/usr", "--ro-bind", "/lib", "/lib",
                 "--ro-bind", "/lib64", "/lib64",
                 # /etc resolves update-alternatives symlinks (javac/java) and
                 # provides CA certs / JVM config; sys.prefix mounts the Python
                 # venv so the interpreter is reachable inside the sandbox.
                 "--ro-bind", "/etc", "/etc",
+                # ...but never the secrets kept under /etc (same uid could read them).
+                *[arg for d in _SECRET_DIRS if os.path.isdir(d) for arg in ("--tmpfs", d)],
                 "--ro-bind", sys.prefix, sys.prefix,
                 "--proc", "/proc", "--dev", "/dev",
                 "--bind", workdir, workdir, "--chdir", workdir, "--", *argv]

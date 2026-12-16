@@ -73,37 +73,6 @@ async function refreshAccess() {
   return _refreshing;
 }
 
-// Server-Sent-Events stream over fetch (so we can send the Bearer header, which
-// EventSource cannot). Calls onData(parsedJson) per `data:` frame; returns a
-// stop() function. Silently no-ops on abort/network error — callers keep their
-// last-known state (e.g. the polling fallback).
-export function sseStream(path, onData) {
-  const ctrl = new AbortController();
-  (async () => {
-    try {
-      const headers = { Accept: "text/event-stream" };
-      if (tokens.access) headers.Authorization = `Bearer ${tokens.access}`;
-      const res = await fetch(`/api${path}`, { headers, signal: ctrl.signal });
-      if (!res.ok || !res.body) return;
-      const reader = res.body.getReader();
-      const dec = new TextDecoder();
-      let buf = "";
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let i;
-        while ((i = buf.indexOf("\n\n")) >= 0) {
-          const frame = buf.slice(0, i); buf = buf.slice(i + 2);
-          const line = frame.split("\n").find((l) => l.startsWith("data:"));
-          if (line) { try { onData(JSON.parse(line.slice(5).trim())); } catch { /* ignore */ } }
-        }
-      }
-    } catch { /* aborted or network — fallback poll covers it */ }
-  })();
-  return () => ctrl.abort();
-}
-
 async function request(path, opts = {}) {
   const { method = "GET", body, auth = true, raw = false, _retried = false } = opts;
   const headers = { "Content-Type": "application/json" };
@@ -424,9 +393,14 @@ export const api = {
   proctorEvent: (examSessionId, type, meta) => request(`/drive/v1/proctor/${examSessionId}/events`, { method: "POST", body: { type, meta } }),
   // Public "Attend Drive" registration (no login). Returns { student_id, drive,
   // access_token, refresh_token, ... }.
+  // Both flows are two-step: request a 6-digit code by email, then submit it.
+  attendSendCode: (email, full_name) =>
+    request("/drive/v1/attend/code", { method: "POST", auth: false, body: { email, full_name } }),
   attendDrive: (body) => request("/drive/v1/attend", { method: "POST", auth: false, body }),
-  attendResume: (student_id) =>
-    request("/drive/v1/attend/resume", { method: "POST", auth: false, body: { student_id } }),
+  attendResumeSendCode: (student_id) =>
+    request("/drive/v1/attend/resume/code", { method: "POST", auth: false, body: { student_id } }),
+  attendResume: (student_id, code) =>
+    request("/drive/v1/attend/resume", { method: "POST", auth: false, body: { student_id, code } }),
   apply: (drive_id, drive_role_id) =>
     request("/drive/v1/candidate/apply", { method: "POST", body: { drive_id, drive_role_id } }),
   myApplications: () => request("/drive/v1/candidate/applications"),

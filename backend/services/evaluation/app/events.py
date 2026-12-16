@@ -22,7 +22,6 @@ def register_handlers(bus, db, svc) -> None:
             session_id=p["session_id"],
             candidate_id=p.get("candidate_id", "unknown"),
             answers=p.get("answers") or {},
-            coding_scores=p.get("coding_scores") or {},
         )
         with db.session() as s:
             try:

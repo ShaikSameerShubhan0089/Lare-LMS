@@ -35,9 +35,24 @@ class AttendIn(BaseModel):
             raise ValueError("enter a valid email address")
         return v
 
+    # The 6-digit code emailed by POST /drive/v1/attend/code.
+    code: str = Field(min_length=4, max_length=8)
+
+
+class AttendCodeIn(BaseModel):
+    """Step 1 of registration: where to email the 6-digit code."""
+    email: str = Field(min_length=3, max_length=255)
+    full_name: str | None = Field(default=None, max_length=255)
+
+
+class ResumeCodeIn(BaseModel):
+    """Step 1 of signing back in: the Student ID whose email gets the code."""
+    student_id: str = Field(min_length=3, max_length=32)
+
 
 class ResumeAttendIn(BaseModel):
     student_id: str = Field(min_length=3, max_length=32)
+    code: str = Field(min_length=4, max_length=8)
 
 
 class ProfileIn(BaseModel):

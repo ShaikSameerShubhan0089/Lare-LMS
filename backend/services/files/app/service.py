@@ -19,10 +19,19 @@ POLICIES = {
     "resume": {"bucket": "resumes", "max": 5_000_000, "mime": ["application/pdf"]},
     "avatar": {"bucket": "avatars", "max": 2_000_000, "mime": ["image/png", "image/jpeg"]},
     "certificate": {"bucket": "certificates", "max": 5_000_000, "mime": ["application/pdf"]},
-    "content": {"bucket": "lms-content", "max": 200_000_000, "mime": ["*"]},
+    # 25 MB matches nginx's client_max_body_size: anything larger never arrives.
+    "content": {"bucket": "lms-content", "max": 25_000_000, "mime": ["*"]},
     "code": {"bucket": "code-submissions", "max": 2_000_000, "mime": ["*"]},
     "report": {"bucket": "reports", "max": 50_000_000, "mime": ["*"]},
     "proctor": {"bucket": "proctor", "max": 3_000_000, "mime": ["image/png", "image/jpeg"]},
+}
+
+# The declared MIME type comes from the client, so for typed purposes the bytes
+# must actually start with that format's signature.
+MAGIC = {
+    "application/pdf": (b"%PDF-",),
+    "image/png": (b"\x89PNG\r\n\x1a\n",),
+    "image/jpeg": (b"\xff\xd8\xff",),
 }
 
 # Executable/script MIME types are never allowed as uploads.
@@ -82,6 +91,10 @@ class FilesService:
         f = s.get(FileObject, file_id)
         if not f:
             raise NotFound("File not found", code="file_not_found")
+        if f.status != "pending":
+            # A token is valid for its whole TTL; never let it overwrite bytes
+            # that were already scanned and marked ready.
+            raise Conflict("File already uploaded", code="already_uploaded")
         policy = POLICIES[f.purpose]
         if len(data) > policy["max"]:
             raise BadRequest("Uploaded bytes exceed size limit", code="size_exceeded")
@@ -97,9 +110,13 @@ class FilesService:
             data = self.storage.get(f.bucket, f.object_key)
         except FileNotFoundError as exc:
             raise Conflict("No bytes uploaded", code="no_bytes") from exc
+        sigs = MAGIC.get(f.mime)
         if b"EICAR" in data:
             f.status = "scan_failed"
             f.scan_result = "malware_detected"
+        elif sigs and not data.startswith(sigs):
+            f.status = "scan_failed"
+            f.scan_result = "type_mismatch"  # bytes are not the declared format
         else:
             f.status = "ready"
             f.scan_result = "clean"

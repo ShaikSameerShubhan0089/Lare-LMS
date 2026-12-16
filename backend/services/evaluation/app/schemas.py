@@ -26,7 +26,6 @@ class RunIn(BaseModel):
     session_id: str
     candidate_id: str
     answers: dict = {}          # {question_id: response}
-    coding_scores: dict = {}    # {question_id: numeric score (already computed)}
 
 
 class RankIn(BaseModel):

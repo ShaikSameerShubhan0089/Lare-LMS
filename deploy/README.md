@@ -1,193 +1,186 @@
-# LARE — AWS Production Deployment Runbook
+# LARE — production deployment (AWS)
 
-This is the LARE-specific version of the CEO's generic AWS guide. It deploys the
-**real** platform: the API **gateway + 26 Flask microservices**, the **React/Vite
-SPA**, **Redis**, and **Amazon RDS PostgreSQL** (schema-per-service) — two products
-(LMS + Drive) from one codebase.
+The one supported way to run LARE in production. Everything else (Docker,
+per-service units, Procfile) has been removed.
 
-> **Why one container, not 26?** The gateway's upstream URLs *and* the internal
-> event bus both default to `127.0.0.1:800x`. Running all 27 processes in a single
-> network namespace (one image, supervisord) means **zero URL rewiring** — it
-> behaves exactly like `run-all.ps1`. This is the smallest, safest leap from the
-> working local setup. Splitting into 26 containers/Fargate tasks later requires
-> setting every `*_URL` env var and moving the event bus to SNS/SQS first.
+```
+Students / recruiters ─ HTTPS ─> ALB (ACM cert) ─ :80 ─> EC2
+                                                          │
+             nginx  ── /        ─> SPA files (/var/www/lare)
+                    └─ /api/    ─> lare-app    127.0.0.1:8000   gunicorn: gateway + every service
+                                     └─ HTTP ─> lare-coding 127.0.0.1:8016   sandboxed code runner
+                                                          │
+                              RDS PostgreSQL · Redis (on the box) · S3 · SMTP/SES
+```
 
-## What's in this folder
+Two processes, both systemd units installed by `install-systemd.sh`:
+
+| Unit | What | Why separate |
+| --- | --- | --- |
+| `lare-app` | gateway + all services in one gunicorn (2 workers × 32 threads by default) | — |
+| `lare-coding` | the code runner | runs untrusted code: tighter systemd sandbox, no access to secrets, bubblewrap per run |
+
+## Files here
 
 | File | Purpose |
-|------|---------|
-| `Dockerfile` | Backend image — gateway + 26 services under supervisord |
-| `entrypoint.sh` | Reads `services.txt`, runs `init-db` per schema, generates the supervisord config |
-| `requirements-all.txt` | Consolidated Python deps for the backend image |
-| `web.Dockerfile` | Builds the React SPA and serves it + `/api` proxy via nginx |
-| `nginx.conf` | SPA hosting + reverse proxy to the gateway (strips `/api`, SSE-safe) |
-| `docker-compose.yml` | The full stack for one EC2 (backend + web + redis) |
-| `.env.production.example` | Env template — copy to `.env.production` (gitignored) |
+| --- | --- |
+| `install-systemd.sh` | Installs/updates the two units and log rotation; removes any old per-service units. Run once, and again after changing it. |
+| `../redeploy.sh` | Every later deploy: pull, restart, publish the SPA. |
+| `.env.production.example` | The only env template. Copy to `backend/.env` on the server. |
+| `nginx-host.conf` | nginx site: SPA, `/api` proxy, security headers (CSP, HSTS…). |
+| `../backend/deploy/gunicorn.monolith.py` | gunicorn settings for `lare-app`. |
+| `cloudwatch/` | Log shipping + alarms (see its README). |
 
 ---
 
-## Architecture (LARE, corrected)
+## 1. AWS resources
 
-```
-Students / Recruiters
-        │  HTTPS
-     Route 53  (larecloudsolutions.com)
-        │
-   CloudFront  (optional CDN for the SPA)
-        │
-  Application Load Balancer  ← ACM TLS cert (443)
-        │  :80
-   ┌────────────── EC2 (Docker) ──────────────┐
-   │  web (nginx)  →  SPA static + /api proxy   │
-   │        │                                   │
-   │  backend  ── gateway :8000                 │
-   │        └── 26 services :8001–8026          │
-   │  redis  (event bus + rate limit)           │
-   └───────────────┬───────────────┬───────────┘
-                   │               │
-        Amazon RDS PostgreSQL   Amazon S3   Amazon SES / Zoho
-        (26 schemas, 1 db)      (uploads)   (email)
-```
+**Region** `ap-south-1` (Mumbai) for India-based users.
 
----
+**RDS PostgreSQL 16** — `db.t4g.micro` is enough to start: the app opens at
+most ~45 connections (`WEB_WORKERS × (DB_POOL_SIZE + DB_MAX_OVERFLOW)` plus a
+few for the code runner). One database (e.g. `lms`); each service's schema is
+created automatically on start. Public access **off**; security group allows
+5432 **only from the EC2 security group**. Automated backups 7–30 days + PITR.
 
-## Phase 1 — Account & IAM
-Same as the CEO guide: create the account, enable MFA, create an IAM admin user,
-never use root. Region: **ap-south-1 (Mumbai)** for India-based students → lowest latency.
+**EC2** — Ubuntu 24.04, `t3.medium` (2 vCPU / 4 GB) for normal days; resize up
+for a large drive, down after. 30 GB gp3. Security group: 22 from your IP, 80
+from the ALB security group only. Attach an **instance role** with:
+`s3:GetObject/PutObject/DeleteObject` on the uploads bucket, and
+`CloudWatchAgentServerPolicy`.
 
-## Phase 2 — Domain
-Buy in Route 53 (simplest — hosted zone is automatic) or point existing DNS to it.
+**S3** — a private bucket (e.g. `lare-lms-storage`) for resumes, photos and
+proctoring images. Block all public access.
 
-## Phase 3 — RDS PostgreSQL (do this before the server)
-1. RDS → Create database → **PostgreSQL**, engine default version.
-2. Size: start **db.t4g.small** (not `micro`). *Why:* 27 processes each open a small
-   pool. With `DB_POOL_SIZE=2 + DB_MAX_OVERFLOW=3` that's up to `27 × 5 ≈ 135`
-   connections; `t4g.micro`'s `max_connections` (~80–110) is too low and will throw
-   *"remaining connection slots reserved"* — the exact error hit on the Supabase pooler.
-   `t4g.small` gives ~170+. Scale up for heavy drive days, down after.
-3. One database (e.g. `lms`), one master user. **Schema-per-service is created
-   automatically** by `entrypoint.sh` (`init-db` per service) — do **not** make 26 databases.
-4. Security group: allow inbound **5432 from the EC2's security group only** (not public).
-5. Enable automated backups (7–30 day retention) → covers the CEO's Phase 16.
+**ALB + ACM** — public cert for your domain; HTTPS:443 listener → target group →
+instance :80, health check path `/healthz`. Route 53 ALIAS record → the ALB.
+Add an HTTP:80 listener that redirects to 443.
 
-## Phase 4 — EC2
-- **Ubuntu Server 24.04 LTS**, **ap-south-1**.
-- Size: **t3.large** (2 vCPU/8 GB) baseline; **t3.xlarge / c5.2xlarge** for drive days
-  (300–1000 concurrent — matches the earlier ~8 vCPU sizing). Vertical scale, not an ASG
-  (the localhost event bus can't span instances yet).
-- Storage: **50–100 GB gp3**.
-- Security group: **22** (SSH, your IP only), **80/443** from the ALB SG.
+**Email** — Zoho SMTP works as is; or Amazon SES (verify the domain, request
+production access). Walk-in candidates now get a sign-in code by email, so
+email must work before a drive.
 
-## Phase 5 — Install Docker on the instance
-```bash
-ssh -i key.pem ubuntu@EC2_PUBLIC_IP
-sudo apt update && sudo apt -y upgrade
-sudo apt -y install docker.io docker-compose-v2 git
-sudo usermod -aG docker ubuntu && newgrp docker
-```
-
-## Phase 6 — Get the code & secrets onto the box
-```bash
-git clone <your-repo> lare && cd lare
-
-# JWT keypair (RS256) — generate fresh for prod, or copy your existing pair.
-mkdir -p deploy/keys
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out deploy/keys/jwt_priv.pem
-openssl rsa -pubout -in deploy/keys/jwt_priv.pem -out deploy/keys/jwt_pub.pem
-
-# Env: copy the template and fill in the real values.
-cp deploy/.env.production.example deploy/.env.production
-nano deploy/.env.production     # DATABASE_URL (RDS), rotated API keys, SMTP, JWT secrets
-```
-**Rotate first:** the Mistral and Zoho keys were pasted in chat earlier — regenerate
-both before putting them here. Better still, store all of these in **AWS Secrets Manager**
-and load them at boot instead of a plaintext file (see Phase 10).
-
-## Phase 7 — Build & launch the whole stack
-```bash
-docker compose -f deploy/docker-compose.yml up -d --build
-docker compose -f deploy/docker-compose.yml logs -f backend   # watch init-db + 27 starts
-```
-Verify:
-```bash
-curl -s http://localhost/healthz                              # nginx edge
-docker compose -f deploy/docker-compose.yml exec backend \
-  curl -s http://127.0.0.1:8000/health                        # gateway (whole stack)
-docker compose -f deploy/docker-compose.yml exec backend \
-  supervisorctl status                                        # all 27 processes RUNNING
-```
-This one command replaces the CEO guide's Phases 6–8, 14, 15 (nginx, python env, deploy,
-systemd) — Docker + supervisord handle process supervision and restarts.
-
-## Phase 8 — Email
-Keep **Zoho** (already paid, already configured) — nothing to change. Or switch to
-**Amazon SES**: verify the domain, request production access (out of sandbox), and set
-`EMAIL_PROVIDER`/SMTP vars to the SES endpoint. SES covers OTP, results, shortlist/regret mails.
-
-## Phase 9 — Load balancer, TLS & DNS
-1. **ACM** → request a public cert for `larecloudsolutions.com` and `*.larecloudsolutions.com`.
-2. **Application Load Balancer** → HTTPS:443 listener using the ACM cert → target group
-   → EC2 instance **:80**. Health check path: `/healthz`.
-3. **Route 53** → A/ALIAS record for the domain → the ALB.
-4. (Optional) **CloudFront** in front of the SPA for global caching — or serve the SPA
-   from **S3 + CloudFront** and point only `/api/*` at the ALB. Same-origin `/api` keeps CORS simple.
-
-## Phase 10 — Secrets Manager (hardening)
-Move everything in `.env.production` into a Secrets Manager secret, give the EC2 an
-IAM instance role with `secretsmanager:GetSecretValue`, and fetch+write the env file at
-boot (user-data or a small entrypoint step). Removes plaintext secrets from disk.
-
-## Phase 11 — S3 (uploads)
-Create `lare-lms-storage`, grant the EC2 role `s3:PutObject/GetObject` on it, and set
-`AWS_REGION` + `S3_BUCKET` in the env for the files service. Optional — local disk works to start.
-
-## Phase 12 — Monitoring & logs
-- **CloudWatch agent** on the EC2 → CPU/memory/disk + container logs (supervisord already
-  writes each service to stdout/stderr, so `docker logs` / the agent capture them).
-- **CloudWatch alarms** on CPU, RDS connections, ALB 5xx.
-- **CloudTrail** for the account audit trail.
-
-## Phase 13 — Backups
-RDS automated snapshots (Phase 3) + optional **AWS Backup** plan. Retention 7–30 days.
-
----
-
-## Day-2 operations
-
-All commands run from the repo root (`-f deploy/docker-compose.yml`); export
-`COMPOSE_FILE=deploy/docker-compose.yml` to drop the flag.
+## 2. Server packages
 
 ```bash
-# Update to latest code (rebuilds only what changed)
-git pull && docker compose -f deploy/docker-compose.yml up -d --build
-
-# Restart one service without touching the other 26
-docker compose -f deploy/docker-compose.yml exec backend supervisorctl restart exam
-
-# Tail a single service's logs
-docker compose -f deploy/docker-compose.yml exec backend supervisorctl tail -f evaluation stderr
-
-# Re-run schema init (idempotent) after adding a model — recreate the container
-docker compose -f deploy/docker-compose.yml up -d --force-recreate backend
+sudo apt-get update && sudo apt-get upgrade -y
+sudo apt-get install -y python3 python3-venv git nginx redis-server bubblewrap \
+     postgresql-client curl
+# Language toolchains for the code runner (match what your exams allow):
+sudo apt-get install -y default-jdk-headless g++ nodejs
 ```
 
-## Scaling notes
-- **Vertical first:** bump the EC2 instance type for drive windows, shrink after.
-- **Redis is already wired:** with `redis` in the stack the event bus auto-selects Redis
-  over HTTP fan-out, and gateway rate-limiting becomes shared — needed above a few hundred
-  concurrent users. Swap the container for **ElastiCache** when you outgrow one box.
-- **True horizontal scale (multi-instance ASG)** needs the event bus moved to **SNS/SQS or
-  EventBridge** and the gateway upstreams pointed at internal load balancers — a real
-  refactor, not a config change. Not required for launch.
+**Redis** holds the event bus, so it must neither evict nor forget. In
+`/etc/redis/redis.conf` set:
 
-## What differs from the CEO's generic guide
-| CEO guide | LARE reality |
-|-----------|--------------|
-| FastAPI, `uvicorn main:app` | Flask via waitress, `manage.py serve` |
-| One app on :8000 | Gateway :8000 + 26 services :8001–8026 (supervisord) |
-| Nginx → one app | Nginx serves SPA + proxies `/api` → gateway |
-| (no frontend step) | React/Vite build in `web.Dockerfile` |
-| (no Redis) | Redis for event bus, rate limit, sessions |
-| Auto Scaling Group | Single larger EC2 (event bus is localhost-bound) |
-| db.t4g.micro | db.t4g.small+ (connection-pool math) |
-| `.env` on disk | Secrets Manager (Phase 10) + rotate exposed keys |
+```
+appendonly yes
+maxmemory 256mb
+maxmemory-policy noeviction
+```
+
+then `sudo systemctl restart redis-server`.
+
+## 3. Code, virtualenv, secrets
+
+```bash
+cd ~/larelms && git clone <repo> Lare-LMS && cd Lare-LMS
+python3 -m venv backend/venv
+backend/venv/bin/pip install -r backend/requirements.txt -e backend/libs
+
+# RS256 key pair (auth signs; everything else only verifies)
+mkdir -p backend/keys && chmod 700 backend/keys
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out backend/keys/jwt_priv.pem
+openssl rsa -in backend/keys/jwt_priv.pem -pubout -out backend/keys/jwt_pub.pem
+chmod 600 backend/keys/*.pem
+
+cp deploy/.env.production.example backend/.env && chmod 600 backend/.env
+nano backend/.env      # DATABASE_URL, the three secrets (openssl rand -hex 32), keys, SMTP…
+```
+
+The app **refuses to start** in production if a secret is a placeholder,
+shorter than 32 characters or reused, if `DEBUG` is on, if `CORS_ORIGINS` is
+`*`, or if RS256 has no public key. That is deliberate: fix the env, don't
+work around it.
+
+## 4. Install the services
+
+Edit the three variables at the top of `deploy/install-systemd.sh` (`REPO`,
+`VENV`, `RUN_USER`), then:
+
+```bash
+sudo ./deploy/install-systemd.sh
+# roles + the first super admin (SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD); reads backend/.env
+(cd backend && PYTHONPATH=libs:. venv/bin/python -m monolith seed)
+```
+
+## 5. nginx and the SPA
+
+```bash
+sudo cp deploy/nginx-host.conf /etc/nginx/sites-available/lare
+sudo nano /etc/nginx/sites-available/lare          # server_name
+sudo ln -sf /etc/nginx/sites-available/lare /etc/nginx/sites-enabled/lare
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo mkdir -p /var/www/lare && sudo nginx -t && sudo systemctl reload nginx
+```
+
+Publish the SPA with `./redeploy.sh` (next section).
+
+## 6. Deploying changes
+
+```bash
+./redeploy.sh                          # pull, restart both units, build + publish SPA
+DEPS=1 ./redeploy.sh                   # also reinstall Python/npm dependencies
+BACKEND_ONLY=1 ./redeploy.sh
+DIST=frontend-dist.tar.gz ./redeploy.sh   # publish a SPA built by CI (no build on the box)
+```
+
+CI (`.github/workflows/ci.yml`) runs every service's smoke test against
+PostgreSQL and builds the SPA on each push; download the `frontend-dist`
+artifact and pass it as `DIST` to skip the build on the server.
+
+**Schema changes are automatic**: every start runs `init-db`, which creates
+new tables, adds new model columns (with the model's default) and creates new
+indexes. Only renames, type changes, drops and data fixes need a hand-written
+script — see `backend/migrations/README.md`.
+
+## 7. Check it
+
+```bash
+systemctl status lare-app lare-coding
+curl -s localhost:8000/health && curl -s localhost:8016/health
+curl -s https://<your-domain>/api/health
+tail -f /var/log/lare/app.log
+```
+
+## 8. Monitoring and backups
+
+Install the CloudWatch agent and alarms: `deploy/cloudwatch/README.md`. Logs
+go to the `/lare/*` log groups; alarms email you on app errors, 5xx, latency,
+CPU/memory/disk and RDS pressure.
+
+Backups: RDS automated snapshots + PITR. Uploads live in S3 (enable
+versioning on the bucket for accidental-delete protection). Keep a copy of
+`backend/.env` and `backend/keys/` in AWS Secrets Manager — they are the only
+state on the box.
+
+## Upgrading a server from the old layout
+
+1. `git pull`, then `DEPS=1` once: `backend/venv/bin/pip install -r backend/requirements.txt -e backend/libs`.
+2. Add the new settings to `backend/.env` (compare with `.env.production.example`):
+   `ACCESS_GRANT_SECRET`, `JWT_SECRET` if it was a placeholder, `DEBUG=false`,
+   `CORS_ORIGINS`, `DB_POOL_SIZE=10`, `DB_MAX_OVERFLOW=10`, `ACCESS_TOKEN_TTL_MIN=30`,
+   `STORAGE_BACKEND=s3`, `AWS_REGION`, `S3_BUCKET`, `SEED_ADMIN_PASSWORD`.
+   If `JWT_PRIVATE_KEY` was inline in `.env`, moving it to `backend/keys/` is
+   recommended; the code runner never receives it either way.
+3. **Rotate every secret that was in the old `.env`** (DB password, JWT keys,
+   internal secret, AI keys, SMTP password): student code could read them
+   before this release.
+4. `sudo ./deploy/install-systemd.sh` — stops and removes the 27 old units.
+5. Copy existing uploads to S3 once:
+   `cd backend/services/files && ../../venv/bin/python ../../tools/migrate_files_to_s3.py _storage <bucket> ap-south-1`.
+6. Configure Redis as in section 2, and drop the duplicate indexes the old
+   delta scripts created:
+   `psql "<DATABASE_URL without +psycopg>" -f backend/migrations/drop_duplicate_indexes.sql`
+   (psql wants `postgresql://…`, not the `postgresql+psycopg://…` form the app uses).
+7. Resize down: the box now needs roughly a quarter of the memory it did.

@@ -80,21 +80,45 @@ def _deliver(purpose: str, to: str, secret: str) -> None:
 
 
 # ---- OTP (passwordless / step-up) ----
-@bp.post("/internal/drive-token")
-def drive_token():
-    # Internal-only: the Drive candidate service provisions a passwordless student
-    # identity and gets platform tokens back. Authenticated by the service token,
-    # never publicly reachable (the Gateway has no /auth/v1/internal public route).
+def _require_service_token() -> None:
+    # Internal-only endpoints: authenticated by the east-west service token. The
+    # Gateway strips X-Internal-Token on public ingress, so it cannot be supplied
+    # from outside.
     try:
         verify_service_token(request.headers.get("X-Internal-Token", ""))
     except Exception as e:  # noqa: BLE001
         raise Unauthorized("invalid internal token") from e
+
+
+@bp.post("/internal/drive-otp")
+def drive_otp():
+    # Step 1 of passwordless Drive sign-in: email the candidate a 6-digit code.
+    _require_service_token()
     body = request.get_json(silent=True) or {}
     email = (body.get("email") or "").strip()
     if not email:
         raise BadRequest("email required", code="email_required")
     with _db().session() as s:
-        return ok(_svc().mint_drive_token(s, email, body.get("full_name")))
+        code = _svc().issue_drive_otp(s, email, body.get("full_name"))
+    if code:
+        _deliver("otp", email, code)
+    resp = {"sent": True}  # uniform: never reveals whether the email is a staff account
+    if code and current_app.config["LARE"].DEBUG:
+        resp["dev_code"] = code
+    return ok(resp)
+
+
+@bp.post("/internal/drive-token")
+def drive_token():
+    # Step 2: exchange the emailed code for platform tokens.
+    _require_service_token()
+    body = request.get_json(silent=True) or {}
+    email = (body.get("email") or "").strip()
+    code = (body.get("code") or "").strip()
+    if not email or not code:
+        raise BadRequest("email and code required", code="code_required")
+    with _db().session() as s:
+        return ok(_svc().mint_drive_token(s, email, body.get("full_name"), code))
 
 
 @bp.post("/otp/request")

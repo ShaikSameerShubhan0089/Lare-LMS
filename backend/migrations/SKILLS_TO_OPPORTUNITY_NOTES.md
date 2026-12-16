@@ -11,9 +11,8 @@ Nothing here has been pushed or deployed.
 
 ## 1. Database
 ```bash
-cd backend/services/assessment && python manage.py init-db   # creates career_roles
-cd backend/services/drive       && python manage.py init-db   # (no new table; safe)
-psql "$DATABASE_URL" -f backend/migrations/skills_to_opportunity.sql   # drive_roles.skills column
+# Schema: nothing to run by hand. init-db (run on every deploy) creates the
+# tables, columns and indexes; see backend/migrations/README.md.
 ```
 
 ## 2. Seed the Learn career catalog (real defaults)

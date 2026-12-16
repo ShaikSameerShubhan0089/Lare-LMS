@@ -1,51 +1,76 @@
-# LARE Platform — Backend (Monorepo)
+# LARE backend
 
-Python 3.11+ / Flask microservices. **No Docker** — each service runs as its own
-Gunicorn process (systemd in production). Local dev uses a per-service virtualenv.
+Python 3.11+ / Flask. The code is split into services (`services/<name>/`),
+each with its own models, routes and PostgreSQL schema, but they **run as one
+process**: `monolith/` loads every service plus the gateway into a single WSGI
+app. Only the code runner (`services/coding`) runs separately, because it
+executes untrusted code.
 
-## Layout
 ```
 backend/
-  libs/                     # shared, installable library (lare_common)
-    pyproject.toml
-    lare_common/
-  services/
-    auth/                   # Auth & Authorization Service (reference service)
-    ...                     # (other services added incrementally)
-  requirements-base.txt     # shared runtime deps
+  libs/lare_common/     shared library: config, DB, auth, event bus, AI client, schema sync
+  services/<name>/      one domain each: app/ (models, routes, service), manage.py, tests/smoke.py
+  services.txt          service registry: name, dir, port
+  monolith/             loads all services into one app (python -m monolith serve|init-db|seed)
+  deploy/               gunicorn settings for production
+  migrations/           one-off hand-written SQL only (see its README)
+  tools/                run_smoke.py, migrate_files_to_s3.py
+  requirements.txt      every Python dependency (one virtualenv)
 ```
 
-Each service owns its schema in one Supabase PostgreSQL cluster. Services never
-touch another service's tables — only its API/events.
+Services never read each other's tables. They talk through `ServiceClient`
+(an in-process call inside the monolith, HTTP to the code runner) and through
+the event bus (Redis streams; in-memory in tests).
 
-## Run a service locally (example: auth)
+## Run locally
 
 ```powershell
-cd backend/services/auth
-python -m venv venv
-venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-pip install -e ../../libs            # install shared lare_common (editable)
-copy .env.example .env               # then edit values
-
-python manage.py init-db             # create tables
-python manage.py seed                # seed roles + super admin
-python manage.py run                 # dev server (Flask)  → http://127.0.0.1:8001
+cd backend
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt -e libs
+.\run-all.ps1          # app on :8000, code runner on :8016 (SQLite by default)
+.\stop-all.ps1
 ```
 
-### Production-style run (Gunicorn)
+Linux/macOS: `./run-all.sh` / `./stop-all.sh`. Options: `-DatabaseUrl` (Postgres),
+`-RedisUrl` (Redis event bus); see the script headers. Logs are in `.run/`.
+The frontend dev server (`cd frontend && npm run dev`) proxies `/api` to :8000.
+
+First run: `python -m monolith seed` (from `backend/`, `PYTHONPATH=libs;.`)
+creates roles and a dev super admin (`admin@lareitcloudsolutions.com` /
+`ChangeMe#123` — development only; production requires `SEED_ADMIN_PASSWORD`).
+
+Demo data: `.\seed-demo.ps1` (and `clean`).
+
+## Tests
+
 ```bash
-gunicorn -c gunicorn.conf.py wsgi:app
+cd backend
+python tools/run_smoke.py                  # every service, each on a fresh SQLite DB
+python tools/run_smoke.py auth drive       # just these
+DATABASE_URL=postgresql+psycopg://... python tools/run_smoke.py   # also the gateway end-to-end
 ```
+
+CI runs the same on every push (`.github/workflows/ci.yml`).
 
 ## Database
-- Default dev DB is **SQLite** (`DATABASE_URL=sqlite:///auth.sqlite3`) for zero-setup.
-- Point `DATABASE_URL` at Supabase Postgres for real environments, e.g.
-  `postgresql+psycopg://user:pass@host:5432/postgres`.
 
-## Ports (dev convention)
-| Service | Port |
-|---|---|
-| gateway | 8000 |
-| auth | 8001 |
-| (future services) | 8002+ |
+- One PostgreSQL database; each service owns a schema named after it (`auth`
+  uses `lare_auth`). SQLite for local development.
+- `init-db` (run automatically on every start) creates tables, **adds new
+  model columns** to existing tables using the model's `default=`, and creates
+  new indexes. So a new column is: add it to the model with a default, deploy.
+- Renames, type changes, drops and data fixes: a hand-written, idempotent SQL
+  file in `migrations/`.
+
+## Configuration
+
+All settings are environment variables (`lare_common/config.py`, plus a
+service's `app/config.py`); the production template with every relevant
+setting is `deploy/.env.production.example` at the repo root. In production
+(`APP_ENV=production`) the app refuses to start with placeholder or reused
+secrets, `DEBUG` on, or `CORS_ORIGINS=*`.
+
+## Deploying
+
+See `deploy/README.md` at the repo root.

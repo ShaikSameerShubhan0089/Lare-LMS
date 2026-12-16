@@ -6,7 +6,12 @@ import sys
 
 from dotenv import load_dotenv
 
-load_dotenv()
+try:
+    load_dotenv()
+except PermissionError:
+    # Production hides backend/.env from the code runner (systemd
+    # InaccessiblePaths) and supplies the environment itself.
+    pass
 
 from app.config import CodingConfig  # noqa: E402
 from app.factory import build_app  # noqa: E402

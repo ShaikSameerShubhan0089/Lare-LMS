@@ -253,7 +253,88 @@ class _EnvCfg:
     AI_MAX_TOKENS = int(os.getenv("AI_MAX_TOKENS", "1024"))
 
 
+# ---------------------------------------------------------------------------
+# Per-user daily AI quota
+# ---------------------------------------------------------------------------
+# Every LLM call costs money, and without a cap one account could run up the
+# bill (the generic gateway rate limit allows 240 requests/minute). The cap is
+# per signed-in user per UTC day, shared across all services and workers via
+# Redis. Over the cap, calls return the same "stub" result a missing API key
+# gives, which every caller already handles (enrichment degrades; graded
+# artefacts such as exam questions refuse to continue).
+AI_DAILY_LIMIT = int(os.getenv("AI_DAILY_LIMIT", "100"))            # students
+AI_DAILY_LIMIT_STAFF = int(os.getenv("AI_DAILY_LIMIT_STAFF", "500"))  # trainers, recruiters, admins
+_STAFF_ROLES = {"super_admin", "company_admin", "college_admin", "trainer", "recruiter"}
+_quota_limiter = None
+
+
+def _caller() -> tuple[str | None, set[str]]:
+    """The end user behind the current request, if any (never a service)."""
+    try:
+        from flask import g, has_request_context, request
+    except Exception:  # noqa: BLE001
+        return None, set()
+    if not has_request_context():
+        return None, set()
+    ident = getattr(g, "identity", None)
+    uid = getattr(ident, "user_id", None) or request.headers.get("X-User-Id")
+    roles = set(getattr(ident, "roles", None) or
+                [r for r in request.headers.get("X-Roles", "").split(",") if r])
+    if not uid or uid.startswith("svc-"):
+        return None, roles
+    return uid, roles
+
+
+def _quota_exceeded() -> bool:
+    """Count this call against the caller's daily quota; True if over it."""
+    global _quota_limiter
+    uid, roles = _caller()
+    if uid is None:
+        return False
+    if _quota_limiter is None:
+        from .redis_helper import RateLimiter
+        _quota_limiter = RateLimiter(os.getenv("REDIS_URL", ""))
+    limit = AI_DAILY_LIMIT_STAFF if roles & _STAFF_ROLES else AI_DAILY_LIMIT
+    day = time.strftime("%Y%m%d", time.gmtime())
+    allowed, count = _quota_limiter.hit(f"aiq:{uid}:{day}", limit, 86400)
+    if not allowed:
+        log.warning("AI daily quota reached for user %s (%d/%d)", uid, count, limit)
+    return not allowed
+
+
+class _QuotaGuard:
+    """Wraps a provider client; same interface, plus the per-user daily cap."""
+
+    def __init__(self, inner: _Base):
+        self._inner = inner
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    def _over(self, messages) -> AIResult | None:
+        if _quota_exceeded():
+            return self._inner._stub(messages, time.time(), note="quota_exceeded")
+        return None
+
+    def complete(self, *, system, messages, max_tokens=None, response_json=False) -> AIResult:
+        return self._over(messages) or self._inner.complete(
+            system=system, messages=messages, max_tokens=max_tokens, response_json=response_json)
+
+    def complete_json(self, *, system, messages, fallback, max_tokens=None):
+        over = self._over(messages)
+        if over is not None:
+            return fallback, over
+        return self._inner.complete_json(system=system, messages=messages,
+                                         fallback=fallback, max_tokens=max_tokens)
+
+
 def build_client(cfg=None) -> _Base:
+    client = _build_provider(cfg)
+    # The stub costs nothing, so it is not metered.
+    return client if client.mode == "stub" else _QuotaGuard(client)
+
+
+def _build_provider(cfg=None) -> _Base:
     """Build the configured provider. Falls back to the stub on any failure so a
     missing key or SDK never takes a service down.
 

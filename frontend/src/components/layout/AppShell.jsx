@@ -203,7 +203,7 @@ export function AppShell({ children, product = "lms" }) {
         {/* Parent-company attribution */}
         <div className="px-4 py-3.5 border-t border-white/10 flex items-center gap-3">
           <img
-            src="/brand/lare-parent.png"
+            src="/brand/lare-parent.webp"
             alt="LARE Consulting & Technology Pvt. Ltd."
             className="h-14 w-14 object-contain rounded-lg bg-surface p-1 shrink-0 shadow-sm"
           />

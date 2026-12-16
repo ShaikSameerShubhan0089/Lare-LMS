@@ -4,12 +4,16 @@ LARE Drive is a standalone application — candidate data is created here and ne
 imported from the LMS."""
 from __future__ import annotations
 
+import secrets
+import urllib.error
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from lare_common.errors import BadRequest, Conflict, NotFound
+from lare_common.errors import (
+    BadRequest, Conflict, NotFound, TooManyRequests, Unauthorized,
+)
 from lare_common.security import new_id
 from lare_common.service_client import ServiceClient
 
@@ -21,6 +25,15 @@ _COMPLETE_FIELDS = ("full_name", "email", "phone", "branch", "cgpa", "resume_fil
 # active drive to attend. Roles let the drive-list guard accept the call.
 _AUTH = ServiceClient("drive-candidate", default_roles=["student"], timeout=10)
 _DRIVE = ServiceClient("drive-candidate", default_roles=["company_admin"], timeout=10)
+
+# Student ID suffix alphabet: no 0/O or 1/I, so IDs read back unambiguously.
+_SID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def _mask_email(email: str) -> str:
+    """a****@example.com: enough to recognise, not enough to harvest."""
+    local, _, domain = email.partition("@")
+    return f"{local[:1]}{'*' * max(len(local) - 1, 3)}@{domain}" if domain else "***"
 
 
 class CandidateService:
@@ -36,28 +49,66 @@ class CandidateService:
         return drives[0]
 
     def _next_student_id(self, s: Session) -> str:
-        """Sequential, readable Student ID: LARE-<year>-0001."""
+        """Readable but unguessable Student ID: LARE-<year>-<6 random chars>.
+
+        IDs are random, not sequential, so one cannot be derived from another.
+        (Signing back in also needs a code emailed to the registered address.)"""
         year = datetime.now(tz=timezone.utc).year
-        prefix = f"LARE-{year}-"
-        n = s.execute(select(func.count(Candidate.id)).where(
-            Candidate.student_id.like(prefix + "%"))).scalar() or 0
-        # Retry a few times in case of a race on the count.
-        for i in range(1, 10):
-            sid = f"{prefix}{n + i:04d}"
+        for _ in range(10):
+            suffix = "".join(secrets.choice(_SID_ALPHABET) for _ in range(6))
+            sid = f"LARE-{year}-{suffix}"
             if s.execute(select(Candidate.id).where(
                     Candidate.student_id == sid)).scalar_one_or_none() is None:
                 return sid
         raise Conflict("Could not allocate a Student ID; please retry.",
                        code="student_id_alloc")
 
+    # ---------- emailed sign-in codes ----------
+    @staticmethod
+    def _auth_call(path: str, payload: dict) -> dict:
+        """Call Auth and turn its 4xx into the same error for our caller, instead
+        of a 500 from the raw urllib HTTPError."""
+        try:
+            resp = _AUTH.post("auth", path, payload)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                raise TooManyRequests("Too many code attempts. Wait 15 minutes and try again.",
+                                      code="otp_attempts_exceeded") from exc
+            if exc.code in (400, 401, 403):
+                raise Unauthorized("That code is wrong or has expired.",
+                                   code="invalid_code") from exc
+            raise
+        return (resp or {}).get("data") or {}
+
+    def send_attend_code(self, email: str, full_name: str | None) -> dict:
+        """Step 1 of registration: email a 6-digit code to prove the address."""
+        self._active_drive()  # fail early if registration is closed
+        out = self._auth_call("/auth/v1/internal/drive-otp",
+                              {"email": email, "full_name": full_name})
+        return {"sent": True, **({"dev_code": out["dev_code"]} if out.get("dev_code") else {})}
+
+    def send_resume_code(self, s: Session, student_id: str) -> dict:
+        """Step 1 of signing back in: email a code to the registered address.
+        Uniform response whether or not the Student ID exists."""
+        cand = s.execute(select(Candidate).where(
+            Candidate.student_id == student_id.strip().upper())).scalar_one_or_none()
+        if not cand or not cand.email:
+            return {"sent": True, "email_hint": None}
+        out = self._auth_call("/auth/v1/internal/drive-otp",
+                              {"email": cand.email, "full_name": cand.full_name})
+        resp = {"sent": True, "email_hint": _mask_email(cand.email)}
+        if out.get("dev_code"):
+            resp["dev_code"] = out["dev_code"]
+        return resp
+
     def attend(self, s: Session, data) -> dict:
         """Register a walk-in student for the active drive and issue a Student ID."""
         drive = self._active_drive()
         full_name = f"{data.first_name} {data.last_name}".strip()
-        # 1) provision a passwordless platform identity (Auth mints the JWT).
-        ident = _AUTH.post("auth", "/auth/v1/internal/drive-token",
-                           {"email": data.email, "full_name": full_name})
-        ident = (ident or {}).get("data") or {}
+        # 1) prove the email with the emailed code; Auth then mints the JWT.
+        ident = self._auth_call("/auth/v1/internal/drive-token",
+                                {"email": data.email, "full_name": full_name,
+                                 "code": data.code})
         user_id = ident.get("user_id")
         if not user_id:
             raise BadRequest("Could not create your registration identity.",
@@ -91,16 +142,17 @@ class CandidateService:
             "expires_in": ident.get("expires_in"),
         }, user_id, drive
 
-    def resume(self, s: Session, student_id: str) -> dict:
-        """Return with a Student ID (no password): re-issue a session."""
+    def resume(self, s: Session, student_id: str, code: str) -> dict:
+        """Return with a Student ID plus the code emailed to the registered
+        address: re-issue a session."""
         cand = s.execute(select(Candidate).where(
             Candidate.student_id == student_id.strip().upper())).scalar_one_or_none()
-        if not cand:
-            raise NotFound("No registration found for that Student ID.",
-                           code="student_id_not_found")
-        ident = _AUTH.post("auth", "/auth/v1/internal/drive-token",
-                           {"email": cand.email, "full_name": cand.full_name})
-        ident = (ident or {}).get("data") or {}
+        if not cand or not cand.email:
+            # Same error as a wrong code: never confirms which IDs exist.
+            raise Unauthorized("That code is wrong or has expired.", code="invalid_code")
+        ident = self._auth_call("/auth/v1/internal/drive-token",
+                                {"email": cand.email, "full_name": cand.full_name,
+                                 "code": code})
         drive = None
         try:
             drive = self._active_drive()

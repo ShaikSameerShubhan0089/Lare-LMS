@@ -44,9 +44,13 @@ if ($clean) {
 }
 
 # ---- seed mode ----
-# 0. Make sure the new columns exist (idempotent) before seeding.
-Invoke-Seed "assessment" "assessment" "migrate_cols.py"
-Invoke-Seed "coding"     "coding"     "migrate_cols.py"
+# 0. Make sure every table and column exists (idempotent) before seeding.
+Write-Host "== init-db (all services) =="
+Push-Location $root
+$env:PYTHONPATH = "libs;."
+& $py -m monolith init-db
+Push-Location (Join-Path $root "services\coding"); $env:PYTHONPATH = "."; $env:DB_SCHEMA = "coding"; & $py manage.py init-db; Pop-Location
+Pop-Location
 
 # 1. Students + shared roster (writes backend/.run/demo_students.json)
 Invoke-Seed "auth"    "lare_auth" "seed_demo.py" -AllowClean
