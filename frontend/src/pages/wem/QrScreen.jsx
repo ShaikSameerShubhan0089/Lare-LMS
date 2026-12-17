@@ -1,12 +1,15 @@
 // Projector screen for a live session (FR-ATT-1/4): a QR code that refreshes every
 // 15 seconds, the 6-digit fallback code, and the live count.
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { wem } from "../../lib/api.js";
 import { Button } from "../../components/ui/primitives.jsx";
 
 export default function QrScreen() {
   const { sid } = useParams();
+  const nav = useNavigate();
+  const [nonce, setNonce] = useState(0);
+  const [opening, setOpening] = useState(false);
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
 
@@ -28,10 +31,34 @@ export default function QrScreen() {
     };
     tick();
     return () => { live = false; clearTimeout(timer); };
-  }, [sid]);
+  }, [sid, nonce]);
 
-  if (err && !d) return <div className="min-h-screen grid place-items-center text-slate-600">{err.message} <Link to={-1} className="text-brand-600 ml-2">Back</Link></div>;
-  if (!d) return <div className="min-h-screen grid place-items-center text-slate-400">Loading…</div>;
+  // A trainer who put the screen up before opening check-in can open it from here.
+  const openNow = async () => {
+    setOpening(true);
+    try {
+      await wem.post(`/sessions/${sid}/open`);
+      setErr(null);
+      setNonce((n) => n + 1);
+    } catch (e) {
+      setErr(e);
+    } finally {
+      setOpening(false);
+    }
+  };
+
+  if (err && !d) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 text-slate-600">
+        <p className="text-lg">{err.message}</p>
+        <div className="flex gap-2">
+          {err.status === 410 && <Button disabled={opening} onClick={openNow}>Open check-in now</Button>}
+          <Button variant="secondary" onClick={() => nav(-1)}>Back</Button>
+        </div>
+      </div>
+    );
+  }
+  if (!d) return <div className="min-h-screen grid place-items-center text-slate-500">Loading…</div>;
   return (
     <div className="min-h-screen bg-white flex flex-col items-center justify-center gap-6 p-6">
       <h1 className="text-3xl font-display font-bold">{d.session.name || d.session.code} · Day {d.session.day_no}</h1>

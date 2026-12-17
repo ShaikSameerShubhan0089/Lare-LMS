@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Users, HandHelping, GraduationCap, Check, X, Sparkles, ArrowRight, Brain,
+  Users, HandHelping, GraduationCap, Check, X, Sparkles, Brain,
 } from "lucide-react";
 import { Card, Badge, Button } from "../components/ui/primitives.jsx";
 import { PageHeader, Loading } from "../components/ui/states.jsx";
@@ -28,7 +28,7 @@ export default function PeerMesh() {
     } catch { setOverview({ get_help: [], can_teach: [] }); }
     finally { setLoading(false); }
   }
-  useEffect(() => { if (id) load(); /* eslint-disable-next-line */ }, [id]);
+  useEffect(() => { if (id) load(); /* eslint-disable-line react-hooks/exhaustive-deps */ }, [id]);
 
   async function requestHelp(topic, mentorId) {
     setBusy(topic + mentorId);

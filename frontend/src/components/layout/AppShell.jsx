@@ -5,7 +5,6 @@ import {
   BookOpen,
   Trophy,
   Briefcase,
-  FileCheck2,
   BarChart3,
   Code2,
   Building2,
@@ -191,7 +190,7 @@ export function AppShell({ children, product = "lms" }) {
           {cfg.sections.map((sec) =>
             roles.some((r) => sec.roles.includes(r)) ? (
               <div key={sec.title}>
-                <p className="px-3 pt-5 pb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <p className="px-3 pt-5 pb-2 text-[11px] font-semibold uppercase tracking-wide text-white/60">
                   {sec.title}
                 </p>
                 {sec.items
@@ -260,7 +259,7 @@ export function AppShell({ children, product = "lms" }) {
           </div>
           <div className="flex items-center gap-3">
             <div className="hidden sm:block text-right leading-tight mr-1">
-              <p className="text-[11px] text-slate-400">Welcome back</p>
+              <p className="text-[11px] text-slate-500">Welcome back</p>
               <p className="font-display font-semibold text-ink-900 text-sm -mt-0.5">{firstName}</p>
             </div>
             {cfg.gamified && (
@@ -285,7 +284,7 @@ export function AppShell({ children, product = "lms" }) {
             <button
               onClick={() => nav(`${cfg.base}/profile`)}
               className="grid place-items-center h-10 w-10 rounded-full bg-invert-900 text-white text-sm font-semibold"
-              aria-label="Profile"
+              aria-label={`${initials} – profile`}
             >
               {initials}
             </button>

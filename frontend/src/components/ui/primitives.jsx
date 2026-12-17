@@ -70,7 +70,7 @@ export function Input({ className, invalid, ...p }) {
 export function Badge({ tone = "brand", className, children }) {
   const tones = {
     brand: "bg-brand-500/10 text-brand-600",
-    amber: "bg-amber-500/15 text-amber-600",
+    amber: "bg-amber-500/15 text-amber-800 dark:text-amber-400",
     teal: "bg-teal-500/12 text-teal-600",
     slate: "bg-slate-100 text-slate-600",
     rose: "bg-rose-500/10 text-rose-600",
@@ -117,7 +117,7 @@ export function XPBar({ value = 0, max = 100, label }) {
 export function StatTile({ icon: Icon, label, value, tone = "brand", sub }) {
   const tones = {
     brand: "text-brand-600 bg-brand-500/10",
-    amber: "text-amber-600 bg-amber-500/15",
+    amber: "text-amber-800 dark:text-amber-400 bg-amber-500/15",
     teal: "text-teal-600 bg-teal-500/12",
   };
   return (
@@ -128,7 +128,7 @@ export function StatTile({ icon: Icon, label, value, tone = "brand", sub }) {
           <p className="mt-1 text-2xl font-display font-semibold text-ink-900 tabular-nums">
             {value}
           </p>
-          {sub && <p className="mt-0.5 text-xs text-slate-400">{sub}</p>}
+          {sub && <p className="mt-0.5 text-xs text-slate-500">{sub}</p>}
         </div>
         {Icon && (
           <span className={cx("grid place-items-center h-10 w-10 rounded-md", tones[tone])}>

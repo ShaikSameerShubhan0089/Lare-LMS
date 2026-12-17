@@ -119,7 +119,7 @@ function Assign({ ev }) {
       <Section title="Judge assignments">
         <Table head={["Judge", "Teams"]} rows={(asg.data || []).map((a) => [a.judge_name || a.judge_user_id, a.teams.map((t) => t.team_code).join(", ")])} empty="No judges assigned" />
         <div className="mt-3 space-y-2">
-          <select className="border border-slate-200 rounded px-2 h-9" value={judge} onChange={(e) => { setJudge(e.target.value); const a = (asg.data || []).find((x) => x.judge_user_id === e.target.value); setPick(a ? a.teams.map((t) => t.team_id) : []); }}>
+          <select aria-label="Judge" className="border border-slate-200 rounded px-2 h-9" value={judge} onChange={(e) => { setJudge(e.target.value); const a = (asg.data || []).find((x) => x.judge_user_id === e.target.value); setPick(a ? a.teams.map((t) => t.team_id) : []); }}>
             <option value="">Choose a judge (add judges under Setup → Event staff)</option>
             {judges.map((j) => <option key={j.user_id} value={j.user_id}>{j.display_name || j.user_id}</option>)}
           </select>

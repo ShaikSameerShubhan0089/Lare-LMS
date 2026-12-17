@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Repeat, Brain, Code2, CheckCircle2, AlertTriangle, Clock, Sparkles,
+  Brain, Code2, CheckCircle2, AlertTriangle, Clock, Sparkles,
 } from "lucide-react";
 import { Card, Badge, Button } from "../components/ui/primitives.jsx";
 import { PageHeader, Loading } from "../components/ui/states.jsx";
@@ -26,7 +26,7 @@ export default function KeepSharp() {
     finally { setLoading(false); }
   }
 
-  useEffect(() => { if (id) load(); /* eslint-disable-next-line */ }, [id]);
+  useEffect(() => { if (id) load(); /* eslint-disable-line react-hooks/exhaustive-deps */ }, [id]);
 
   async function review(skill, outcome) {
     setBusy(skill + outcome);

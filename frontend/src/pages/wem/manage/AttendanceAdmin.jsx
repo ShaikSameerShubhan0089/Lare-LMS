@@ -105,7 +105,7 @@ function Live({ session, marker }) {
                 const status = q ? `${q.status} (offline)` : st.status;
                 return (
                   <div key={st.student_id} className="flex items-center justify-between text-sm py-0.5">
-                    <span className={st.flagged ? "text-amber-700" : ""} title={st.flag_reason || st.reason || ""}>{st.name} <span className="text-slate-400">{st.roll_no}</span></span>
+                    <span className={st.flagged ? "text-amber-700" : ""} title={st.flag_reason || st.reason || ""}>{st.name} <span className="text-slate-500">{st.roll_no}</span></span>
                     <span className="flex items-center gap-1">
                       <Badge tone={status.startsWith("present") ? "teal" : status.startsWith("absent") ? "rose" : "slate"}>{status.replace("_", " ")}</Badge>
                       {marker && (

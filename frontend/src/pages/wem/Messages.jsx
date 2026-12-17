@@ -46,7 +46,7 @@ export default function Messages() {
             <button type="button" title="Show Telugu text" onClick={() => { localStorage.setItem("wem_te", te ? "0" : "1"); setTe(!te); }} className={`inline-flex items-center gap-1 text-sm px-2 py-1 rounded ${te ? "bg-brand-500/10 text-brand-600" : "text-slate-500"}`}><Languages size={16} /> తెలుగు</button>
             <Alerts />
             {events.data?.length > 1 && (
-              <Select value={eventId} onChange={(e) => setParams({ event: e.target.value })} className="h-9">
+              <Select aria-label="Event" value={eventId} onChange={(e) => setParams({ event: e.target.value })} className="h-9">
                 {events.data.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
               </Select>
             )}
@@ -56,7 +56,7 @@ export default function Messages() {
       <div className="grid gap-4 md:grid-cols-[260px_1fr] h-[calc(100vh-190px)] min-h-[420px]">
         <Card className="p-3 overflow-y-auto">
           <form onSubmit={search} className="relative mb-3">
-            <Search size={14} className="absolute left-2.5 top-3 text-slate-400" />
+            <Search size={14} className="absolute left-2.5 top-3 text-slate-500" />
             <Input className="h-9 pl-8" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search messages" />
           </form>
           {chans.loading ? <Loading /> : (chans.data || []).map((c) => {
@@ -76,7 +76,7 @@ export default function Messages() {
           {found ? (
             <div className="p-4 overflow-y-auto">
               <div className="flex justify-between mb-3"><h2 className="font-semibold">Results for “{q}”</h2><button type="button" onClick={() => setFound(null)}><X size={16} /></button></div>
-              {!found.length && <p className="text-slate-400 text-sm">Nothing found.</p>}
+              {!found.length && <p className="text-slate-500 text-sm">Nothing found.</p>}
               {found.map((m) => (
                 <button key={m.id} type="button" className="block w-full text-left py-2 border-t border-slate-100" onClick={() => { setFound(null); go({ c: m.channel_id }); }}>
                   <p className="text-xs text-slate-500">{m.channel_title} · {m.sender_name} · {fmtDate(m.created_at)}</p>
@@ -151,7 +151,7 @@ function Channel({ id, me, te, moderator, onRead, eventId, parent = null, onClos
           <div ref={bottom} />
         </div>
         {data.channel.can_post || parent ? <Composer channelId={id} parentId={parent?.id} eventId={eventId} staff={moderator} onSent={load} /> : (
-          <p className="px-4 py-3 text-sm text-slate-400 border-t border-slate-100">Only staff post here.</p>
+          <p className="px-4 py-3 text-sm text-slate-500 border-t border-slate-100">Only staff post here.</p>
         )}
       </div>
       {thread && (
@@ -170,16 +170,16 @@ function MessageRow({ m, te, mine, moderator, onThread, reload }) {
     <div className={`group ${m.hidden ? "opacity-60" : ""}`}>
       <div className="flex items-baseline gap-2">
         <span className={`font-semibold text-sm ${m.is_system ? "text-amber-700" : mine ? "text-brand-700" : ""}`}>{m.sender_name}</span>
-        <span className="text-xs text-slate-400">{fmtDate(m.created_at)}</span>
+        <span className="text-xs text-slate-500">{fmtDate(m.created_at)}</span>
         {m.pinned && <Pin size={12} className="text-amber-500" />}
-        {m.read_count != null && <span className="text-xs text-slate-400">read by {m.read_count}</span>}
-        <span className="ml-auto hidden group-hover:flex gap-2 text-slate-400">
+        {m.read_count != null && <span className="text-xs text-slate-500">read by {m.read_count}</span>}
+        <span className="ml-auto hidden group-hover:flex gap-2 text-slate-500">
           {onThread && <button type="button" title="Reply in thread" onClick={onThread}><MessageCircle size={14} /></button>}
           {moderator && <button type="button" title={m.pinned ? "Unpin" : "Pin"} onClick={() => run(() => wem.post(`/messages/${m.id}/pin`, { on: !m.pinned }), { onDone: reload })}><Pin size={14} /></button>}
           {moderator && !m.hidden && <button type="button" title="Hide" onClick={() => { const reason = window.prompt("Why hide this message?"); if (reason) run(() => wem.post(`/messages/${m.id}/hide`, { reason }), { onDone: reload }); }}><EyeOff size={14} /></button>}
         </span>
       </div>
-      {m.hidden && !m.body ? <p className="text-sm italic text-slate-400">Message hidden by a moderator.</p> : (
+      {m.hidden && !m.body ? <p className="text-sm italic text-slate-500">Message hidden by a moderator.</p> : (
         <>
           <p className="text-sm whitespace-pre-line break-words">{body}</p>
           {m.hidden && <p className="text-xs text-rose-600">Hidden: {m.hide_reason}</p>}
@@ -276,18 +276,18 @@ function Alerts() {
   const unread = a.data?.unread || 0;
   return (
     <div className="relative">
-      <button type="button" className="relative p-1.5 text-slate-600" onClick={() => { setOpen(!open); if (!open && unread) wem.post("/me/alerts/read", {}).then(() => a.reload(true)); }}>
+      <button type="button" aria-label="Alerts" className="relative p-1.5 text-slate-600" onClick={() => { setOpen(!open); if (!open && unread) wem.post("/me/alerts/read", {}).then(() => a.reload(true)); }}>
         <Bell size={18} />
         {unread > 0 && <span className="absolute -top-0.5 -right-0.5 bg-rose-500 text-white text-[10px] rounded-full px-1">{unread}</span>}
       </button>
       {open && (
         <Card className="absolute right-0 mt-2 w-80 max-h-96 overflow-y-auto p-2 z-20">
-          {!a.data?.items?.length && <p className="text-sm text-slate-400 p-2">No alerts.</p>}
+          {!a.data?.items?.length && <p className="text-sm text-slate-500 p-2">No alerts.</p>}
           {a.data?.items?.map((x) => (
             <a key={x.id} href={x.link || "#"} className="block p-2 rounded hover:bg-slate-50">
               <p className="text-sm font-semibold">{x.title}</p>
               {x.body && <p className="text-xs text-slate-500">{x.body}</p>}
-              <p className="text-xs text-slate-400">{fmtDate(x.at)}</p>
+              <p className="text-xs text-slate-500">{fmtDate(x.at)}</p>
             </a>
           ))}
         </Card>

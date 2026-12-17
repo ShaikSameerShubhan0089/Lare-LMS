@@ -37,14 +37,14 @@ export default function TeamsBoard({ ev, has }) {
                 <span className="text-sm text-slate-500">· mentor {t.mentor_name || "—"}</span>
                 {admin && t.status !== "dissolved" && (
                   <span className="ml-auto flex flex-wrap gap-1">
-                    <Select className="h-8 text-sm" value={t.mentor_user_id || ""} onChange={(e) => run(() => wem.put(`/teams/${t.id}/mentor`, { user_id: e.target.value || null }), { onDone: teams.reload })}>
+                    <Select className="h-8 text-sm" aria-label={`Mentor for ${t.code}`} value={t.mentor_user_id || ""} onChange={(e) => run(() => wem.put(`/teams/${t.id}/mentor`, { user_id: e.target.value || null }), { onDone: teams.reload })}>
                       <option value="">No mentor</option>
                       {mentors.map((m) => <option key={m.user_id} value={m.user_id}>{m.display_name || m.user_id}</option>)}
                     </Select>
                     {t.status === "locked"
                       ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => { const r = reason("Reason for unlocking:"); if (r) run(() => wem.post(`/teams/${t.id}/lock`, { unlock: true, reason: r }), { onDone: teams.reload }); }}>Unlock</Button>
                       : <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => wem.post(`/teams/${t.id}/lock`, {}), { onDone: teams.reload })}>Lock</Button>}
-                    <Select className="h-8 text-sm" value="" onChange={(e) => { const to = e.target.value; if (!to) return; const r = reason(`Merge ${t.code} into the chosen team. Reason:`); if (r) run(() => wem.post(`/teams/${t.id}/admin`, { action: "merge", to_team_id: to, reason: r }), { onDone: teams.reload }); }}>
+                    <Select className="h-8 text-sm" aria-label={`Merge ${t.code} into`} value="" onChange={(e) => { const to = e.target.value; if (!to) return; const r = reason(`Merge ${t.code} into the chosen team. Reason:`); if (r) run(() => wem.post(`/teams/${t.id}/admin`, { action: "merge", to_team_id: to, reason: r }), { onDone: teams.reload }); }}>
                       <option value="">Merge into…</option>
                       {list.filter((x) => x.id !== t.id && x.status !== "dissolved").map((x) => <option key={x.id} value={x.id}>{x.code}</option>)}
                     </Select>
@@ -77,7 +77,7 @@ function Members({ t, teams, admin, reload, run, busy, reason }) {
         m.roll_no, m.branch, m.role || "—",
         admin ? (
           <span key="m" className="flex gap-1">
-            <Select className="h-8 text-sm" value="" onChange={(e) => { const to = e.target.value; if (!to) return; const r = reason(`Move ${m.name} to the chosen team. Reason:`); if (r) run(() => wem.post(`/teams/${t.id}/admin`, { action: "move", student_id: m.student_id, to_team_id: to, reason: r }), { onDone: reload }); }}>
+            <Select className="h-8 text-sm" aria-label={`Move ${m.name} to`} value="" onChange={(e) => { const to = e.target.value; if (!to) return; const r = reason(`Move ${m.name} to the chosen team. Reason:`); if (r) run(() => wem.post(`/teams/${t.id}/admin`, { action: "move", student_id: m.student_id, to_team_id: to, reason: r }), { onDone: reload }); }}>
               <option value="">Move…</option>
               {teams.filter((x) => x.id !== t.id && x.status !== "dissolved").map((x) => <option key={x.id} value={x.id}>{x.code} ({x.size}/{x.max})</option>)}
             </Select>
@@ -110,7 +110,7 @@ function Unplaced({ ev, teams, reload, admin }) {
           admin ? (
             <span key="p" className="flex gap-1">
               {sugg[s.id] && <Button size="sm" disabled={busy} onClick={() => place(s.id, sugg[s.id].team_id)}>Place in {sugg[s.id].team_code}</Button>}
-              <Select className="h-8 text-sm" value="" onChange={(e) => e.target.value && place(s.id, e.target.value)}>
+              <Select className="h-8 text-sm" aria-label={`Place ${s.full_name || s.roll_no} in a team`} value="" onChange={(e) => e.target.value && place(s.id, e.target.value)}>
                 <option value="">Other team…</option>
                 {teams.filter((t) => t.status !== "dissolved" && t.size < t.max).map((t) => <option key={t.id} value={t.id}>{t.code} ({t.size}/{t.max})</option>)}
               </Select>

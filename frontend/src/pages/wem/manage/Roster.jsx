@@ -137,8 +137,8 @@ function ListCard({ ev, admin }) {
     <Card className="p-5">
       <Section title={`Students (${rows.length})`} right={
         <div className="flex gap-2">
-          <Input className="h-9 w-48" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search roll or name" />
-          <Select className="h-9" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <Input className="h-9 w-48" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search roll or name" aria-label="Search roll or name" />
+          <Select className="h-9" aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All</option><option value="invited">Not joined</option><option value="claimed">Joined</option><option value="removed">Removed</option>
           </Select>
           {admin && <Button size="sm" variant="secondary" onClick={() => setAdd(!add)}>Add student</Button>}
@@ -157,7 +157,7 @@ function ListCard({ ev, admin }) {
         <Note msg={msg} />
         {list.loading ? <Loading /> : (
           <Table head={["", "Roll", "Name", "Branch", "Status", "Team", "Attendance", ""]} rows={rows.map((r) => [
-            admin ? <input key="c" type="checkbox" checked={sel.includes(r.id)} onChange={() => toggle(r.id)} /> : "",
+            admin ? <input key="c" type="checkbox" aria-label={`Select ${r.roll_no}`} checked={sel.includes(r.id)} onChange={() => toggle(r.id)} /> : "",
             r.roll_no, <span key="n">{r.full_name}{r.active === false && <Badge tone="slate"> inactive</Badge>}</span>, r.branch,
             <Badge key="s" tone={r.enrollment_status === "invited" ? "amber" : r.enrollment_status === "removed" ? "slate" : "teal"}>{r.enrollment_status === "invited" ? "not joined" : r.enrollment_status}</Badge>,
             r.team || "—",

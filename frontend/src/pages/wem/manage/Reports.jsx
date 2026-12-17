@@ -136,7 +136,7 @@ function Audit({ ev }) {
   return (
     <Card className="p-5">
       <Section title="Audit log" right={
-        <Select className="h-9" value={entity} onChange={(e) => setEntity(e.target.value)}>
+        <Select className="h-9" aria-label="Filter audit log" value={entity} onChange={(e) => setEntity(e.target.value)}>
           <option value="">Everything</option>
           {["event", "roster", "student", "team", "team_member", "project", "attendance", "submission", "score", "moderation", "certificate", "message", "session"].map((x) => <option key={x}>{x}</option>)}
         </Select>

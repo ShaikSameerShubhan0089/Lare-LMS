@@ -62,6 +62,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      # Errors (e.g. a component used but never imported) fail the build; warnings do not.
+      - run: npm run lint
       # prebuild runs scripts/check-isolation.mjs (LMS and Hire never cross).
       - run: npm run build
       # The server publishes this without building:  DIST=frontend-dist.tar.gz ./redeploy.sh

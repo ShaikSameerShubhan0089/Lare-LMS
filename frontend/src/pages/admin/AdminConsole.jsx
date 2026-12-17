@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Building2, Users, GraduationCap, CheckCircle2, Upload, Plus, ShieldCheck } from "lucide-react";
+import { Building2, Users, CheckCircle2, Upload, Plus, ShieldCheck } from "lucide-react";
 import { Card, Badge, Button, Field, Input, StatTile } from "../../components/ui/primitives.jsx";
 import { PageHeader, Loading, DataSource, EmptyState } from "../../components/ui/states.jsx";
 import { useAsync } from "../../hooks/useAsync.js";
 import { api, withFallback } from "../../lib/api.js";
-import { demoColleges, demoLearners, demoAdminDash } from "../../lib/demo.js";
+import { demoColleges, demoLearners } from "../../lib/demo.js";
 
 // Super Admin / College Admin / TPO console: colleges, learner roster,
 // bulk import, and verification.

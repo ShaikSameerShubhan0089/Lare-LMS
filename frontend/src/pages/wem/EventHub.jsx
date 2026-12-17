@@ -16,7 +16,9 @@ export default function EventHub() {
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") || "overview";
   const ev = useLoad(() => wem.get(`/events/${id}`), [id]);
-  const me = useLoad(() => wem.get(`/events/${id}/me`).catch(() => null), [id]);
+  // Only students in this event have a /me record; staff would just get a 403.
+  const enrolled = Boolean(ev.data?.my_enrollment);
+  const me = useLoad(() => (enrolled ? wem.get(`/events/${id}/me`).catch(() => null) : Promise.resolve(null)), [id, enrolled]);
 
   if (ev.loading) return <Loading />;
   if (ev.err) return <ErrorBox err={ev.err} />;

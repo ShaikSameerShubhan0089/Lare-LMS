@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Sparkles, Send, CalendarRange, Compass, Bot, User, Loader2 } from "lucide-react";
+import { Send, CalendarRange, Compass, Bot, User, Loader2 } from "lucide-react";
 import { Card, Badge, Button } from "../components/ui/primitives.jsx";
 import { PageHeader } from "../components/ui/states.jsx";
 import { api } from "../lib/api.js";
