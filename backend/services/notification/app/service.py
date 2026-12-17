@@ -42,7 +42,7 @@ SIGNATURE = (
     "\n\nWarm regards,\n"
     "Human Resources and Marketing Department\n"
     "Lare Consulting and Technology PVT. ltd\n"
-    "web.lareitcloudsolution.com\n"
+    "lareitcloudsolutions.com\n"
     "info.market@lareitcloudsolutions.com"
 )
 
