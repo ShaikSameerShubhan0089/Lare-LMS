@@ -1,7 +1,7 @@
 // CSV → exam questions for the recruiter Exam Builder.
 //
 // One row per multiple-choice question. Headers are case-insensitive:
-//   section              optional — groups rows into paper sections
+//   section              optional — ignored when uploading into one section
 //   question | stem      required
 //   option_a … option_f  2–6 options (also accepted: a…f, option1…option6,
 //                        or a single "options" column separated by "|")
@@ -16,11 +16,11 @@ export const MAX_OPTIONS = 6;
 const LETTERS = "abcdef";
 
 export const CSV_TEMPLATE =
-  "section,question,option_a,option_b,option_c,option_d,correct,weight\n" +
-  "Aptitude,What is 12 x 8?,84,96,108,112,B,1\n" +
-  'Aptitude,"Next in the series: 2, 6, 12, 20, ?",28,30,32,36,B,1\n' +
-  "Technical,Which data structure is FIFO?,Stack,Queue,Tree,Graph,Queue,1\n" +
-  "Verbal,Choose the synonym of RAPID,Slow,Quick,Weak,Calm,2,1\n";
+  "question,option_a,option_b,option_c,option_d,correct,weight\n" +
+  "What is 12 x 8?,84,96,108,112,B,1\n" +
+  '"Next in the series: 2, 6, 12, 20, ?",28,30,32,36,B,1\n' +
+  "Which data structure is FIFO?,Stack,Queue,Tree,Graph,Queue,1\n" +
+  "Choose the synonym of RAPID,Slow,Quick,Weak,Calm,2,1\n";
 
 // RFC 4180 parser: quoted fields, escaped quotes (""), commas and newlines
 // inside quotes. Detects ";" separators (common in Excel exports).
