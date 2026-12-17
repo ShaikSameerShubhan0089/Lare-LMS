@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { Flame, Trophy, Award, Target, Code2, Star, Medal } from "lucide-react";
 import { Card, Badge, XPBar, StatTile } from "../components/ui/primitives.jsx";
-import { Orbs } from "../components/ui/Decor.jsx";
+import { CircuitFloor, OnDarkContext } from "../components/ui/Brand.jsx";
 import { PageHeader, Loading, DataSource } from "../components/ui/states.jsx";
 import { useAsync } from "../hooks/useAsync.js";
 import { api, withFallback } from "../lib/api.js";
@@ -16,9 +16,9 @@ const BADGE_META = {
 const SKILL_TONE = { coding: "teal", aptitude: "amber", communication: "brand", project: "brand" };
 // 3D coin gradients per tone (medallion look).
 const COIN = {
-  amber: { g: "linear-gradient(145deg,#fcd34d,#d97706)", s: "245,158,11" },
+  amber: { g: "linear-gradient(145deg,#FFDE8A,#C99400)", s: "245,182,13" },
   teal: { g: "linear-gradient(145deg,#5eead4,#0d9488)", s: "13,148,136" },
-  brand: { g: "linear-gradient(145deg,#93c5fd,#1d4ed8)", s: "37,99,235" },
+  brand: { g: "linear-gradient(145deg,#AEC1E4,#1B3A6B)", s: "27,58,107" },
   slate: { g: "linear-gradient(145deg,#cbd5e1,#475569)", s: "100,116,139" },
 };
 
@@ -43,9 +43,11 @@ export default function Achievements() {
       />
 
       {/* Level hero */}
-      <Card className="p-6 bg-invert-900 text-white border-0 relative overflow-hidden mb-6">
-        <div className="bg-grid absolute inset-0 opacity-[0.12]" />
-        <Orbs tone="warm" className="opacity-70" />
+      <OnDarkContext.Provider value={true}>
+      <Card className="p-6 !bg-navy-950 text-white border-0 shadow-lift relative overflow-hidden mb-6">
+        <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_80%_120%_at_100%_0%,rgba(27,58,107,0.85),transparent_60%)]" />
+        <CircuitFloor focus="80% 60%" />
+        <div aria-hidden className="absolute -right-12 -top-16 h-56 w-56 rounded-full bg-amber-400/15 blur-3xl" />
         <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div>
             <Badge tone="amber">
@@ -67,6 +69,7 @@ export default function Achievements() {
           </div>
         </div>
       </Card>
+      </OnDarkContext.Provider>
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatTile icon={Trophy} label="Total XP" value={g.total_xp.toLocaleString()} tone="brand" />

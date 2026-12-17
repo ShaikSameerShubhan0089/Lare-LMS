@@ -4,12 +4,12 @@
 import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
 
 const GRAD = {
-  amber: "radial-gradient(circle at 32% 28%, #fde68a, #f59e0b 52%, #b45309 100%)",
-  brand: "radial-gradient(circle at 32% 28%, #93c5fd, #2563EB 52%, #1e3a8a 100%)",
+  amber: "radial-gradient(circle at 32% 28%, #FFE49A, #F5B60D 52%, #8A6600 100%)",
+  brand: "radial-gradient(circle at 32% 28%, #7e9ad0, #1B3A6B 52%, #0A1633 100%)",
   teal: "radial-gradient(circle at 32% 28%, #5eead4, #0D9488 52%, #134e4a 100%)",
   rose: "radial-gradient(circle at 32% 28%, #fda4af, #E11D48 52%, #881337 100%)",
 };
-const RGB = { amber: "217,119,6", brand: "37,99,235", teal: "13,148,136", rose: "225,29,72" };
+const RGB = { amber: "201,148,0", brand: "27,58,107", teal: "13,148,136", rose: "225,29,72" };
 const shadow = (c) => `0 24px 48px -14px rgba(${RGB[c]},.5), inset -5px -7px 14px rgba(0,0,0,.28), inset 4px 5px 10px rgba(255,255,255,.4)`;
 
 // A single floating 3D sphere.

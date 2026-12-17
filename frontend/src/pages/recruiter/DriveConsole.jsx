@@ -307,7 +307,7 @@ function PipelineView({ d, id, rounds, go }) {
               return (
                 <div key={s.key} className="grid grid-cols-[130px_1fr_36px] gap-3 items-center text-[12.5px]">
                   <div className="flex items-center gap-2 truncate"><span className="h-1.5 w-1.5 rounded-full" style={{ background: bandHex(s.health) }} />{s.label}</div>
-                  <div className="h-5 rounded-md bg-slate-100 overflow-hidden"><span className="block h-full rounded-md" style={{ width: `${Math.round((s.count / maxC) * 100)}%`, background: s.bottleneck ? "#d97706" : "#4f46e5" }} /></div>
+                  <div className="h-5 rounded-md bg-slate-100 overflow-hidden"><span className="block h-full rounded-md" style={{ width: `${Math.round((s.count / maxC) * 100)}%`, background: s.bottleneck ? "#C99400" : "#4E71B5" }} /></div>
                   <div className="tabular-nums text-right text-slate-600">{s.count}</div>
                 </div>
               );
@@ -622,7 +622,7 @@ function CalibrationPanel({ id }) {
         {rows.map((c, i) => {
           const d = c.mean_delta || 0;
           const tone = Math.abs(d) < 8 ? "teal" : Math.abs(d) < 18 ? "amber" : "rose";
-          const toneHex = { teal: "#0d9488", amber: "#d97706", rose: "#e11d48" }[tone];
+          const toneHex = { teal: "#0d9488", amber: "#C99400", rose: "#e11d48" }[tone];
           return (
             <div key={i} className="flex items-center gap-3 px-4 py-2.5 border-b border-slate-50 last:border-b-0">
               <span className="grid place-items-center h-8 w-8 rounded-lg text-white text-[11px] font-bold shrink-0" style={{ background: hueFor(c.interviewer_id) }}>{initials(c.interviewer_id)}</span>

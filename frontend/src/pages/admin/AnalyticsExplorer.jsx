@@ -20,9 +20,9 @@ const CHILD_META = {
   student: { icon: GraduationCap, label: "Students", one: "student" },
 };
 
-const STATUS_COLORS = { active: "#0d9488", paused: "#f59e0b", alumni: "#6366f1", unknown: "#cbd5e1", disabled: "#94a3b8" };
+const STATUS_COLORS = { active: "#0d9488", paused: "#F5B60D", alumni: "#6366f1", unknown: "#cbd5e1", disabled: "#94a3b8" };
 const BAND_ORDER = ["9-10", "8-9", "7-8", "6-7", "<6", "unknown"];
-const BAND_COLORS = { "<6": "#e11d48", "6-7": "#f59e0b", "7-8": "#0ea5e9", "8-9": "#14b8a6", "9-10": "#10b981", unknown: "#cbd5e1" };
+const BAND_COLORS = { "<6": "#e11d48", "6-7": "#F5B60D", "7-8": "#0ea5e9", "8-9": "#14b8a6", "9-10": "#10b981", unknown: "#cbd5e1" };
 
 export default function AnalyticsExplorer() {
   const [path, setPath] = useState([{ level: "platform", id: null, label: "Platform" }]);
@@ -109,7 +109,7 @@ export default function AnalyticsExplorer() {
               foot={node.avg_cgpa ? `${bandOf(node.avg_cgpa)} standing` : "no CGPA on record"}
               bar={node.avg_cgpa ? node.avg_cgpa * 10 : 0} barTone="#7c3aed" />
             <Kpi icon={AlertTriangle} tone={riskPct >= 20 ? "rose" : "amber"} label="At risk" value={node.at_risk}
-              foot={`${riskPct}% of this unit`} bar={riskPct} barTone={riskPct >= 20 ? "#e11d48" : "#f59e0b"} />
+              foot={`${riskPct}% of this unit`} bar={riskPct} barTone={riskPct >= 20 ? "#e11d48" : "#F5B60D"} />
           </div>
 
           {/* Distributions */}

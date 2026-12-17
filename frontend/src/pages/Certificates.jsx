@@ -10,9 +10,9 @@ import { certificateHtml, printCertificate } from "../lib/certificate.js";
 
 // 3D seal medallion gradients per programme year.
 const SEAL = {
-  1: { g: "linear-gradient(145deg,#93c5fd,#1d4ed8)", s: "37,99,235" },
+  1: { g: "linear-gradient(145deg,#AEC1E4,#1B3A6B)", s: "27,58,107" },
   2: { g: "linear-gradient(145deg,#5eead4,#0d9488)", s: "13,148,136" },
-  3: { g: "linear-gradient(145deg,#fcd34d,#d97706)", s: "245,158,11" },
+  3: { g: "linear-gradient(145deg,#FFDE8A,#C99400)", s: "245,182,13" },
   4: { g: "linear-gradient(145deg,#fda4af,#be123c)", s: "225,29,72" },
 };
 const sealOf = (y) => SEAL[y] || SEAL[1];

@@ -17,7 +17,7 @@ const RES_ICON = { video: Video, slide: Presentation, pdf: FileText, reading: Bo
 const RING = {
   academic: { label: "Academic Progress", color: "#7c3aed", icon: TrendingUp },
   skill: { label: "Skill Development", color: "#0ea5e9", icon: Sparkles },
-  placement: { label: "Placement Readiness", color: "#f59e0b", icon: Target },
+  placement: { label: "Placement Readiness", color: "#F5B60D", icon: Target },
   course_completion: { label: "Course Completion", color: "#0d9488", icon: Layers },
 };
 

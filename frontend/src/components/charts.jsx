@@ -10,7 +10,7 @@ import { motion } from "framer-motion";
    cosmetic only, never distorts the value. Shared by Skill Map + Career Readiness. */
 const MASTERY_BANDS = {
   strong:     { c1: "#5eead4", c2: "#0d9488", text: "#0f766e", glow: "rgba(13,148,136,.55)" },
-  developing: { c1: "#fcd34d", c2: "#d97706", text: "#b45309", glow: "rgba(217,119,6,.52)" },
+  developing: { c1: "#FFDE8A", c2: "#C99400", text: "#8A6600", glow: "rgba(201,148,0,.52)" },
   weak:       { c1: "#fda4af", c2: "#e11d48", text: "#be123c", glow: "rgba(225,29,72,.52)" },
 };
 const bandFor = (p) => (p >= 80 ? "strong" : p >= 50 ? "developing" : "weak");
@@ -54,7 +54,7 @@ export function HeatTile({ label, pct = 0, sub, band, rank }) {
    Plots each topic on its own spoke; the connected polygon is the skill "shape".
    Concentric grid rings, gradient fill, glowing stroke, band-coloured vertices
    and per-axis value labels. Radius maps exactly to mastery. Needs ≥ 3 axes. */
-export function RadarChart({ data = [], color = "#2563EB", size = 300, max = 100 }) {
+export function RadarChart({ data = [], color = "#4E71B5", size = 300, max = 100 }) {
   const id = useId();
   const padX = 138, padY = 48;                 // room so long edge labels never clip
   const W = size + padX * 2, H = size + padY * 2;
@@ -192,7 +192,7 @@ function smoothPath(pts) {
 }
 
 /* ---------- Radial gauge (progress toward a max) ---------- */
-export function RadialGauge({ value = 0, max = 100, label, color = "#2563EB", size = 132, suffix = "%" }) {
+export function RadialGauge({ value = 0, max = 100, label, color = "#4E71B5", size = 132, suffix = "%" }) {
   const id = useId();
   const stroke = 11;
   const r = size / 2 - stroke;
@@ -264,7 +264,7 @@ export function Funnel({ stages = [] }) {
 /* ---------- Smooth area chart (distribution / density) ----------
    Premium line form: deep gradient fill, a glowing gradient stroke that draws
    in on view, soft-glowing data points, an emphasized peak with a value cap. */
-export function AreaChart({ data = [], color = "#2563EB", height = 190 }) {
+export function AreaChart({ data = [], color = "#4E71B5", height = 190 }) {
   const id = useId();
   const W = 520, H = height, padX = 16, padT = 22, padB = 30;
   const max = Math.max(1, ...data.map((d) => d.value));

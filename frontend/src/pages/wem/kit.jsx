@@ -108,7 +108,7 @@ export function useAction() {
 export function Note({ msg }) {
   if (!msg) return null;
   return (
-    <div className={`flex items-start gap-2 rounded-md px-3 py-2 text-sm my-2 ${msg.ok ? "bg-teal-500/10 text-teal-700" : "bg-rose-500/10 text-rose-700"}`}>
+    <div className={`flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-sm my-2 ring-1 ring-inset ${msg.ok ? "bg-teal-500/10 text-teal-600 ring-teal-500/20" : "bg-rose-500/10 text-rose-600 ring-rose-500/20"}`}>
       {msg.ok ? <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> : <AlertTriangle size={16} className="mt-0.5 shrink-0" />}
       <span>{msg.text}</span>
     </div>
@@ -122,13 +122,13 @@ export function ErrorBox({ err }) {
 
 export function Tabs({ tabs, value, onChange }) {
   return (
-    <div className="flex gap-1 overflow-x-auto border-b border-slate-200 mb-5 -mx-1 px-1">
+    <div className="mb-5 flex w-full max-w-full gap-1 overflow-x-auto rounded-full border border-slate-200/70 bg-surface p-1 shadow-card sm:w-fit">
       {tabs.map(([k, label]) => (
         <button
           key={k}
           type="button"
           onClick={() => onChange(k)}
-          className={`px-3 py-2 text-sm font-semibold whitespace-nowrap border-b-2 -mb-px transition-colors ${value === k ? "border-brand-500 text-brand-600" : "border-transparent text-slate-500 hover:text-ink-900"}`}
+          className={`h-9 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-all ${value === k ? "bg-gradient-to-b from-navy-600 to-navy-900 text-white shadow-navy ring-1 ring-inset ring-amber-400/40" : "text-slate-500 hover:bg-slate-100 hover:text-ink-900"}`}
         >
           {label}
         </button>
@@ -139,18 +139,18 @@ export function Tabs({ tabs, value, onChange }) {
 
 export function Table({ head, rows, empty = "Nothing here yet" }) {
   return (
-    <div className="overflow-x-auto rounded-md border border-slate-100">
+    <div className="overflow-x-auto rounded-2xl border border-slate-200/70 bg-surface shadow-card dark:border-white/5">
       <table className="w-full text-sm">
-        <thead className="bg-slate-50 text-left text-slate-500">
-          <tr>{head.map((h, j) => <th key={j} className="px-3 py-2 font-semibold whitespace-nowrap">{h}</th>)}</tr>
+        <thead className="bg-slate-50 text-left font-mono text-[10.5px] uppercase tracking-[0.14em] text-slate-500">
+          <tr>{head.map((h, j) => <th key={j} className="px-4 py-3 font-medium whitespace-nowrap">{h}</th>)}</tr>
         </thead>
         <tbody>
           {rows.length === 0 && (
             <tr><td colSpan={head.length} className="px-3 py-6 text-center text-slate-500">{empty}</td></tr>
           )}
           {rows.map((r, i) => (
-            <tr key={i} className="border-t border-slate-100 align-top">
-              {r.map((c, j) => <td key={j} className="px-3 py-2">{c}</td>)}
+            <tr key={i} className="border-t border-slate-100 align-top transition-colors hover:bg-brand-50/50">
+              {r.map((c, j) => <td key={j} className="px-4 py-2.5">{c}</td>)}
             </tr>
           ))}
         </tbody>
@@ -168,7 +168,7 @@ export function Section({ title, right, children }) {
   return (
     <section className="mb-6">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <h2 className="font-display font-semibold text-ink-900">{title}</h2>
+        <h2 className="flex items-center gap-2.5 font-display font-semibold text-ink-900"><span className="h-4 w-1 rounded-full bg-gradient-to-b from-amber-400 to-amber-600" />{title}</h2>
         {right}
       </div>
       {children}
@@ -179,14 +179,14 @@ export function Section({ title, right, children }) {
 export const TextArea = (p) => (
   <textarea
     {...p}
-    className={`w-full min-h-[90px] px-3.5 py-2 rounded-md border border-slate-200 bg-surface text-ink-900 placeholder:text-slate-400 hover:border-slate-300 ${p.className || ""}`}
+    className={`w-full min-h-[90px] px-4 py-2.5 rounded-xl border border-slate-200 bg-surface text-ink-900 placeholder:text-slate-400 hover:border-slate-300 ${p.className || ""}`}
   />
 );
 
 export const Select = ({ children, className, ...p }) => (
   <select
     {...p}
-    className={`h-11 px-3 rounded-md border border-slate-200 bg-surface text-ink-900 hover:border-slate-300 ${className || ""}`}
+    className={`h-11 px-3.5 rounded-xl border border-slate-200 bg-surface text-ink-900 hover:border-slate-300 ${className || ""}`}
   >
     {children}
   </select>

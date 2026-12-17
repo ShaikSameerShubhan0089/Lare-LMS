@@ -28,7 +28,7 @@ export default function WalletVerify() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center px-4 py-10">
+    <div className="min-h-screen bg-brand-canvas flex flex-col items-center px-4 py-10">
       <div className="w-full max-w-xl">
         <div className="flex items-center justify-between mb-6">
           <Logo />

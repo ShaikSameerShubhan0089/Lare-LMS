@@ -39,15 +39,40 @@ export default {
           900: "rgb(var(--c-slate-900) / <alpha-value>)",
           950: "rgb(var(--c-slate-950) / <alpha-value>)",
         },
+        // Company navy (lareitcloudsolutions.com). CSS-variable driven so dark
+        // mode can lighten it; values live in index.css :root / .dark.
         brand: {
-          400: "#3B82F6",
-          500: "#2563EB",
-          600: "#1D4ED8",
+          50: "rgb(var(--c-brand-50) / <alpha-value>)",
+          100: "rgb(var(--c-brand-100) / <alpha-value>)",
+          200: "rgb(var(--c-brand-200) / <alpha-value>)",
+          300: "rgb(var(--c-brand-300) / <alpha-value>)",
+          400: "rgb(var(--c-brand-400) / <alpha-value>)",
+          500: "rgb(var(--c-brand-500) / <alpha-value>)",
+          600: "rgb(var(--c-brand-600) / <alpha-value>)",
+          700: "rgb(var(--c-brand-700) / <alpha-value>)",
+          800: "rgb(var(--c-brand-800) / <alpha-value>)",
+          900: "rgb(var(--c-brand-900) / <alpha-value>)",
         },
+        // Fixed company navy for always-dark marketing surfaces (does not flip in dark mode).
+        navy: {
+          950: "#060D1F",
+          900: "#0A1633",
+          800: "#0F2149",
+          700: "#122951",
+          600: "#1B3A6B",
+          300: "#AEC1E4",
+        },
+        // Company gold.
         amber: {
-          400: "#FBBF24",
-          500: "#F59E0B",
-          600: "#D97706",
+          50: "#FFF8E6",
+          100: "#FFF0C2",
+          200: "#FFE49A",
+          300: "#FFDE8A",
+          400: "#FFC94A",
+          500: "#F5B60D",
+          600: "#A67C00",
+          700: "#8A6600",
+          800: "#7A5600",
         },
         teal: {
           400: "#2DD4BF",
@@ -60,8 +85,8 @@ export default {
         },
       },
       fontFamily: {
-        display: ['"Space Grotesk"', "system-ui", "sans-serif"],
-        sans: ['"Plus Jakarta Sans"', "system-ui", "sans-serif"],
+        display: ['"Sora"', "system-ui", "sans-serif"],
+        sans: ['"Inter Tight"', "system-ui", "sans-serif"],
         mono: ['"JetBrains Mono"', "ui-monospace", "monospace"],
       },
       borderRadius: {
@@ -71,8 +96,10 @@ export default {
         xl: "24px",
       },
       boxShadow: {
-        card: "0 1px 2px rgba(11,27,51,0.04), 0 8px 24px rgba(11,27,51,0.08)",
-        lift: "0 12px 32px rgba(11,27,51,0.14)",
+        card: "0 1px 2px rgba(10,22,51,0.05), 0 14px 36px -14px rgba(10,22,51,0.20)",
+        lift: "0 24px 50px -18px rgba(10,22,51,0.35)",
+        gold: "0 10px 30px -8px rgba(245,182,13,0.65)",
+        navy: "0 12px 30px -10px rgba(10,22,51,0.55)",
       },
       keyframes: {
         "xp-fill": { from: { width: "0%" }, to: { width: "var(--xp)" } },

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { KeyRound, ShieldCheck, LogOut, ArrowRight } from "lucide-react";
 import { Card, Button, Field, Input } from "../components/ui/primitives.jsx";
 import { Logo } from "../components/ui/Logo.jsx";
-import { Orbs } from "../components/ui/Decor.jsx";
+import { CircuitFloor } from "../components/ui/Brand.jsx";
 import { useAuth } from "../lib/auth.jsx";
 import { api, accessGrant } from "../lib/api.js";
 
@@ -35,9 +35,10 @@ export default function AccessGate() {
   const firstName = (user?.full_name || user?.email || "there").split(/[\s@]/)[0];
 
   return (
-    <div className="min-h-screen grid place-items-center bg-invert-900 px-4 relative overflow-hidden">
-      <div className="bg-grid absolute inset-0 opacity-[0.12]" />
-      <Orbs tone="cool" className="opacity-70" />
+    <div className="min-h-screen grid place-items-center bg-navy-950 px-4 relative overflow-hidden">
+      <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_80%_120%_at_100%_0%,rgba(27,58,107,0.85),transparent_60%)]" />
+      <CircuitFloor focus="80% 60%" />
+      <div aria-hidden className="absolute -right-12 -top-16 h-56 w-56 rounded-full bg-amber-400/15 blur-3xl" />
       <div className="relative w-full max-w-md">
         <div className="flex justify-center mb-6"><Logo dark size={110} /></div>
         <Card className="p-8">

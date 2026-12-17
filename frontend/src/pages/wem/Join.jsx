@@ -181,7 +181,7 @@ function NotListed({ code, user, onBack, onSent }) {
 
 function Shell({ children }) {
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-brand-canvas">
       <div className="max-w-2xl mx-auto px-4 py-8">
         <Link to="/" className="font-display font-bold text-brand-600">LARE</Link>
         <div className="mt-4">{children}</div>

@@ -54,7 +54,7 @@ export default function Checkin() {
   }, [token, sid]);
 
   return (
-    <div className="min-h-screen bg-slate-50 grid place-items-center px-4">
+    <div className="min-h-screen bg-brand-canvas grid place-items-center px-4">
       <Card className="p-8 w-full max-w-sm text-center">
         {!sid && <p className="text-slate-600">Scan the QR code shown by your trainer to check in.</p>}
         {sid && state.phase === "working" && <><Loader2 className="animate-spin mx-auto mb-3 text-brand-500" size={36} /><p>Checking you in…</p></>}
