@@ -10,7 +10,8 @@ def register_handlers(bus, db, svc) -> None:
     def on_event(payload, event):
         p = payload or {}
         drive_id = p.get("drive_id")
-        partition = f"drive:{drive_id}" if drive_id else "platform"
+        wem_id = p.get("wem_event_id")
+        partition = f"drive:{drive_id}" if drive_id else (f"wem:{wem_id}" if wem_id else "platform")
         # When an event names the human who caused it (administrative actions do),
         # attribute the audit record to that user rather than the emitting service.
         actor_id = p.get("actor_id")

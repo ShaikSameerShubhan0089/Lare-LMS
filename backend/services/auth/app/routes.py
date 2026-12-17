@@ -139,6 +139,34 @@ def drive_token():
         return ok(_svc().mint_drive_token(s, email, body.get("full_name"), code))
 
 
+@bp.post("/internal/student-session")
+def event_student_session():
+    # Workshop & Event Management: the event service has verified the student's
+    # roll-number claim code; sign that student in. Only lms-event may ask.
+    _require_service_token()
+    claims = verify_service_token(request.headers.get("X-Internal-Token", ""))
+    if claims.get("svc") not in ("lms-event", "event"):
+        raise Unauthorized("not allowed for this service")
+    body = request.get_json(silent=True) or {}
+    email = (body.get("email") or "").strip()
+    if "@" not in email:
+        raise BadRequest("email required", code="email_required")
+    with _db().session() as s:
+        return ok(_svc().event_student_session(s, email, body.get("full_name")))
+
+
+@bp.post("/google")
+def google_login():
+    body = request.get_json(silent=True) or {}
+    cred = body.get("credential")
+    if not isinstance(cred, str) or len(cred) < 20:
+        raise BadRequest("credential required", code="credential_required")
+    if (body.get("product") or "learn") != "learn":
+        raise BadRequest("Google sign-in is for LARE Learn", code="wrong_product")
+    with _db().session() as s:
+        return ok(_svc().google_login(s, cred, body.get("device")))
+
+
 @bp.post("/otp/request")
 def otp_request():
     data = _parse(OtpRequestIn, request.get_json(silent=True))

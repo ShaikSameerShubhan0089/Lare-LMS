@@ -39,7 +39,7 @@ const rel = (p) => relative(ROOT, p).replace(/\\/g, "/");
 // A + B. Backend: no cross-product internal service calls
 // ============================================================
 const SERVICES = join(ROOT, "backend", "services");
-const LMS_SERVICES = ["institution", "learner", "curriculum", "content", "progress", "assessment", "gamification", "certification"];
+const LMS_SERVICES = ["institution", "learner", "curriculum", "content", "progress", "assessment", "gamification", "certification", "event"];
 const DRIVE_SERVICES = ["candidate", "drive", "questionbank", "exam", "submission", "anticheat", "evaluation", "interview", "result", "evidence", "competency", "decision", "action", "recruit_ai"];
 // Everything else (auth, notification, files, analytics, audit, organization,
 // coding→platform-coding, ai_orchestration→platform-ai, ai_tutor, gateway) is

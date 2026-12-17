@@ -51,6 +51,7 @@ SERVICE_URLS: dict[str, str] = {
     "drive-decision": os.getenv("DECISION_URL", "http://127.0.0.1:8029"),
     "drive-action": os.getenv("ACTION_URL", "http://127.0.0.1:8030"),
     "drive-recruit-ai": os.getenv("RECRUIT_AI_URL", "http://127.0.0.1:8031"),
+    "lms-event": os.getenv("EVENT_URL", "http://127.0.0.1:8032"),
 }
 
 

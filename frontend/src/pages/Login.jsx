@@ -1,17 +1,22 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { LogIn, KeyRound, Mail } from "lucide-react";
 import { AuthLayout } from "./AuthLayout.jsx";
 import { Button, Field, Input } from "../components/ui/primitives.jsx";
 import { useAuth } from "../lib/auth.jsx";
 import { api } from "../lib/api.js";
+import GoogleButton from "../components/GoogleButton.jsx";
 
 const NAME = { learn: "LARE Learn", hire: "LARE Hire" };
 
 export default function Login({ product = "learn" }) {
   const { login, loginOtp } = useAuth();
   const nav = useNavigate();
-  const home = product === "hire" ? "/drive" : "/lms";
+  const [params] = useSearchParams();
+  // ?next=/wem/join/ABC returns to the page that sent the user here (same site only).
+  const next = params.get("next");
+  const home = next && next.startsWith("/") && !next.startsWith("//")
+    ? next : product === "hire" ? "/drive" : "/lms";
   const registerTo = product === "hire" ? "/hire/register" : "/learn/register";
 
   const [mode, setMode] = useState("password"); // password | otp
@@ -91,6 +96,7 @@ export default function Login({ product = "learn" }) {
           <Button type="submit" size="lg" className="w-full" disabled={busy}>
             <LogIn size={18} /> {busy ? "Signing in…" : "Sign in"}
           </Button>
+          {product === "learn" && <GoogleButton onDone={() => nav(home)} onError={setError} />}
           {/* Passwordless code sign-in — LARE Learn only. */}
           {product === "learn" && (
             <button type="button" onClick={() => switchMode("otp")}
