@@ -40,10 +40,12 @@ def _render(text: str | None, variables: dict) -> str | None:
 # Company signature appended to every platform (LARE-branded) email.
 SIGNATURE = (
     "\n\nWarm regards,\n"
-    "Human Resources and Marketing Department\n"
-    "Lare Consulting and Technology PVT. ltd\n"
-    "web.lareitcloudsolution.com\n"
-    "info.market@lareitcloudsolutions.com"
+    "Sameer Shaik\n"
+    "Director of Software Engineering, AI Strategy & Technology\n"
+    "LARE Consulting & Technology Pvt.ltd\n"
+    "shaik.sameer@lareitcloudsolutions.com\n"
+    "+91 9652879470\n"
+    "lareitcloudsolutions.com"
 )
 
 # Security emails the Auth service relies on. Without these rows, /notify/v1/send
