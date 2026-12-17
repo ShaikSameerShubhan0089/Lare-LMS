@@ -167,7 +167,7 @@ export function AppShell({ children, product = "lms" }) {
   const firstName = (user?.full_name || user?.email || "there").split(/[\s@]/)[0];
 
   return (
-    <div className="min-h-screen bg-slate-50 bg-[radial-gradient(ellipse_70%_40%_at_100%_0%,rgb(var(--c-brand-50)),transparent_70%)] lg:grid lg:grid-cols-[260px_1fr]">
+    <div className="min-h-screen bg-slate-50 bg-[radial-gradient(ellipse_70%_40%_at_100%_0%,rgb(var(--c-brand-50)),transparent_70%)] lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-invert-900 focus:text-white focus:text-sm">Skip to content</a>
       <aside
         className={`fixed inset-y-0 left-0 z-40 w-[260px] bg-navy-950 text-navy-300 flex flex-col overflow-hidden border-r border-white/5 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
@@ -251,7 +251,7 @@ export function AppShell({ children, product = "lms" }) {
         <div className="fixed inset-0 z-30 bg-navy-950/60 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} />
       )}
 
-      <div className="flex flex-col min-h-screen">
+      <div className="flex flex-col min-h-screen min-w-0">
         <header className="h-[70px] bg-surface/80 backdrop-blur-xl border-b border-slate-200/70 shadow-[0_1px_0_rgba(255,255,255,0.6),0_10px_30px_-20px_rgba(10,22,51,0.25)] flex items-center justify-between px-4 lg:px-8 sticky top-0 z-20">
           <button
             className="lg:hidden grid place-items-center h-10 w-10 rounded-md hover:bg-slate-100"
@@ -302,7 +302,7 @@ export function AppShell({ children, product = "lms" }) {
             </button>
           </div>
         </header>
-        <main id="main" tabIndex={-1} className="flex-1 p-4 lg:p-8 outline-none">{children}</main>
+        <main id="main" tabIndex={-1} className="flex-1 min-w-0 p-4 lg:p-8 outline-none">{children}</main>
       </div>
     </div>
   );
