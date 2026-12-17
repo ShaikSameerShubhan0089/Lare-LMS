@@ -8,11 +8,11 @@ import secrets
 import urllib.error
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from lare_common.errors import (
-    BadRequest, Conflict, NotFound, TooManyRequests, Unauthorized,
+    BadRequest, Conflict, NotFound, Unauthorized,
 )
 from lare_common.security import new_id
 from lare_common.service_client import ServiceClient
@@ -28,12 +28,6 @@ _DRIVE = ServiceClient("drive-candidate", default_roles=["company_admin"], timeo
 
 # Student ID suffix alphabet: no 0/O or 1/I, so IDs read back unambiguously.
 _SID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-
-
-def _mask_email(email: str) -> str:
-    """a****@example.com: enough to recognise, not enough to harvest."""
-    local, _, domain = email.partition("@")
-    return f"{local[:1]}{'*' * max(len(local) - 1, 3)}@{domain}" if domain else "***"
 
 
 class CandidateService:
@@ -63,96 +57,110 @@ class CandidateService:
         raise Conflict("Could not allocate a Student ID; please retry.",
                        code="student_id_alloc")
 
-    # ---------- emailed sign-in codes ----------
+    # ---------- walk-in sign-in (no emailed code) ----------
+    # Identity check: a NEW email registers straight away; an email that is
+    # already registered must give the same phone number as before; signing
+    # back in needs Student ID + that phone number. No email is sent at any
+    # step — the only drive email a student gets is the shortlist one.
+    _BAD_RESUME = "Student ID and phone number don't match our records."
+
     @staticmethod
     def _auth_call(path: str, payload: dict) -> dict:
-        """Call Auth and turn its 4xx into the same error for our caller, instead
+        """Call Auth and turn its 4xx into a clean error for our caller, instead
         of a 500 from the raw urllib HTTPError."""
         try:
             resp = _AUTH.post("auth", path, payload)
         except urllib.error.HTTPError as exc:
-            if exc.code == 429:
-                raise TooManyRequests("Too many code attempts. Wait 15 minutes and try again.",
-                                      code="otp_attempts_exceeded") from exc
+            if exc.code == 409:
+                raise Conflict(
+                    "This email already has a LARE Hire account. Sign in at "
+                    "/hire/login with your password instead.", code="account_exists") from exc
             if exc.code in (400, 401, 403):
-                raise Unauthorized("That code is wrong or has expired.",
-                                   code="invalid_code") from exc
+                raise Unauthorized("This email can't be used for drive registration.",
+                                   code="identity_rejected") from exc
             raise
         return (resp or {}).get("data") or {}
 
-    def send_attend_code(self, email: str, full_name: str | None) -> dict:
-        """Step 1 of registration: email a 6-digit code to prove the address."""
-        self._active_drive()  # fail early if registration is closed
-        out = self._auth_call("/auth/v1/internal/drive-otp",
-                              {"email": email, "full_name": full_name})
-        return {"sent": True, **({"dev_code": out["dev_code"]} if out.get("dev_code") else {})}
+    @staticmethod
+    def _phone10(v: str | None) -> str:
+        """Canonical mobile number: the last 10 digits, so "+91 98765 43210",
+        "919876543210" and "9876543210" are the same phone."""
+        return "".join(ch for ch in (v or "") if ch.isdigit())[-10:]
 
-    def send_resume_code(self, s: Session, student_id: str) -> dict:
-        """Step 1 of signing back in: email a code to the registered address.
-        Uniform response whether or not the Student ID exists."""
-        cand = s.execute(select(Candidate).where(
-            Candidate.student_id == student_id.strip().upper())).scalar_one_or_none()
-        if not cand or not cand.email:
-            return {"sent": True, "email_hint": None}
-        out = self._auth_call("/auth/v1/internal/drive-otp",
-                              {"email": cand.email, "full_name": cand.full_name})
-        resp = {"sent": True, "email_hint": _mask_email(cand.email)}
-        if out.get("dev_code"):
-            resp["dev_code"] = out["dev_code"]
-        return resp
+    @classmethod
+    def _same_phone(cls, a: str | None, b: str | None) -> bool:
+        pa = cls._phone10(a)
+        return len(pa) == 10 and pa == cls._phone10(b)
+
+    @staticmethod
+    def _drive_out(drive: dict | None) -> dict | None:
+        if not drive:
+            return None
+        return {"id": drive.get("id"), "title": drive.get("title"),
+                "company_name": drive.get("company_name")}
 
     def attend(self, s: Session, data) -> dict:
         """Register a walk-in student for the active drive and issue a Student ID."""
         drive = self._active_drive()
         full_name = f"{data.first_name} {data.last_name}".strip()
-        # 1) prove the email with the emailed code; Auth then mints the JWT.
-        ident = self._auth_call("/auth/v1/internal/drive-token",
-                                {"email": data.email, "full_name": full_name,
-                                 "code": data.code})
+        email = data.email.strip().lower()
+
+        existing = s.execute(select(Candidate).where(
+            func.lower(Candidate.email) == email)).scalars().first()
+        if existing is not None:
+            # Returning walk-in (e.g. a new drive): the phone on file proves it's them.
+            if not self._same_phone(existing.phone, data.phone):
+                raise Conflict(
+                    "This email is already registered with a different phone number. "
+                    "Use the phone number you registered with.", code="phone_mismatch")
+            ident = self._auth_call("/auth/v1/internal/drive-session",
+                                    {"user_id": existing.user_id})
+        else:
+            ident = self._auth_call("/auth/v1/internal/drive-register",
+                                    {"email": email, "full_name": full_name})
         user_id = ident.get("user_id")
         if not user_id:
             raise BadRequest("Could not create your registration identity.",
                              code="identity_failed")
-        # 2) store the candidate record (idempotent on the auth user).
+        # Store the candidate record (idempotent on the auth user).
         cand = self.get_or_create(s, user_id)
         cand.first_name, cand.last_name = data.first_name, data.last_name
-        cand.full_name, cand.email = full_name, data.email
+        cand.full_name, cand.email = full_name, email
         cand.roll_number = data.roll_number
-        if getattr(data, "phone", None):
-            # A phone number identifies one candidate — reject if already used by
-            # a different registration.
-            dup = s.execute(
-                select(Candidate).where(Candidate.phone == data.phone,
-                                        Candidate.user_id != user_id)
-            ).scalar_one_or_none()
-            if dup:
-                raise Conflict("This phone number is already registered.", code="phone_taken")
-            cand.phone = data.phone
+        # A phone number identifies one candidate (matched on its last 10
+        # digits, so older records stored with a country code still count).
+        phone = self._phone10(data.phone)
+        dup = s.execute(
+            select(Candidate).where(Candidate.phone.like(f"%{phone}"),
+                                    Candidate.user_id != user_id)
+        ).scalars().first()
+        if dup:
+            raise Conflict("This phone number is already registered.", code="phone_taken")
+        cand.phone = phone
         if not cand.student_id:
             cand.student_id = self._next_student_id(s)
         s.flush()
         return {
             "student_id": cand.student_id, "user_id": user_id,
-            "full_name": full_name, "email": data.email,
+            "full_name": full_name, "email": email,
             "roll_number": cand.roll_number,
-            "drive": {"id": drive.get("id"), "title": drive.get("title"),
-                      "company_name": drive.get("company_name")},
+            "drive": self._drive_out(drive),
             "access_token": ident.get("access_token"),
             "refresh_token": ident.get("refresh_token"),
             "expires_in": ident.get("expires_in"),
         }, user_id, drive
 
-    def resume(self, s: Session, student_id: str, code: str) -> dict:
-        """Return with a Student ID plus the code emailed to the registered
-        address: re-issue a session."""
+    def resume(self, s: Session, student_id: str, phone: str) -> dict:
+        """Sign back in with Student ID + the registered phone number."""
         cand = s.execute(select(Candidate).where(
             Candidate.student_id == student_id.strip().upper())).scalar_one_or_none()
-        if not cand or not cand.email:
-            # Same error as a wrong code: never confirms which IDs exist.
-            raise Unauthorized("That code is wrong or has expired.", code="invalid_code")
-        ident = self._auth_call("/auth/v1/internal/drive-token",
-                                {"email": cand.email, "full_name": cand.full_name,
-                                 "code": code})
+        # Same error whether the ID is unknown or the phone is wrong.
+        if not cand or not self._same_phone(cand.phone, phone):
+            raise Unauthorized(self._BAD_RESUME, code="invalid_resume")
+        try:
+            ident = self._auth_call("/auth/v1/internal/drive-session", {"user_id": cand.user_id})
+        except Unauthorized as exc:
+            raise Unauthorized(self._BAD_RESUME, code="invalid_resume") from exc
         drive = None
         try:
             drive = self._active_drive()
@@ -162,12 +170,12 @@ class CandidateService:
             "student_id": cand.student_id, "user_id": cand.user_id,
             "full_name": cand.full_name, "email": cand.email,
             "roll_number": cand.roll_number,
-            "drive": {"id": drive.get("id"), "title": drive.get("title"),
-                      "company_name": drive.get("company_name")} if drive else None,
+            "drive": self._drive_out(drive),
             "access_token": ident.get("access_token"),
             "refresh_token": ident.get("refresh_token"),
             "expires_in": ident.get("expires_in"),
         }
+
     def get_or_create(self, s: Session, user_id: str) -> Candidate:
         cand = s.execute(
             select(Candidate).where(Candidate.user_id == user_id)

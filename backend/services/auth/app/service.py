@@ -202,51 +202,44 @@ class AuthService:
             raise TooManyRequests("Too many code attempts. Wait 15 minutes and try again.",
                                   code="otp_attempts_exceeded")
 
-    def issue_drive_otp(self, s: Session, email: str, full_name: str | None) -> str | None:
-        """Step 1 of passwordless Drive sign-in: email a 6-digit code.
-
-        Get-or-creates the Hire candidate account (unverified until the code is
-        used). Returns None, without sending, for an account that holds any
-        non-candidate role: staff must use the normal login."""
+    # ---------- Drive walk-in (no emailed code) ----------
+    # The candidate service proves identity instead: a new email registers
+    # directly; a returning walk-in must match the phone number on file (or
+    # present Student ID + phone to sign back in). Only that service may call
+    # these (internal token), and neither ever opens a staff account.
+    def drive_register(self, s: Session, email: str, full_name: str | None) -> dict:
+        """Create a brand-new Hire walk-in account and sign it in. Refuses an
+        email that already has any Hire account, so a stranger cannot take over
+        an existing one by typing its address."""
         email = email.lower().strip()
-        user = s.execute(
-            select(User).where(User.email == email, User.product == "hire")
-        ).scalar_one_or_none()
-        if user is None:
-            user = User(
-                id=new_id(), email=email, product="hire",
-                # Random unusable password — this account signs in by emailed code.
-                password_hash=hash_password(secrets.token_urlsafe(24),
-                                            rounds=self.cfg.BCRYPT_ROUNDS),
-                full_name=full_name, tenant_id=self.cfg.DEFAULT_TENANT_ID,
-                email_verified=False, status="active",
-            )
-            s.add(user)
-            s.flush()
-        elif not self._is_candidate_only(s, user):
-            return None
-        return self._issue_verification(s, user, "drive_otp", ttl_min=10, numeric=True)
-
-    def mint_drive_token(self, s: Session, email: str, full_name: str | None,
-                         code: str) -> dict:
-        """Step 2: exchange the emailed code for a Drive session. Proves the caller
-        owns the mailbox; never issues a session to a staff account."""
-        email = email.lower().strip()
-        user = s.execute(
-            select(User).where(User.email == email, User.product == "hire")
-        ).scalar_one_or_none()
-        if user is None or not self._is_candidate_only(s, user):
-            raise Unauthorized("Invalid or expired code", code="invalid_token")
-        self._check_otp_attempts(user.id)
-        self._consume_verification(s, "drive_otp", (code or "").strip(), user_id=user.id)
-        user.email_verified = True
-        if full_name and not user.full_name:
-            user.full_name = full_name
+        if s.execute(select(User.id).where(User.email == email, User.product == "hire")
+                     ).scalar_one_or_none() is not None:
+            raise Conflict("This email already has a LARE Hire account.", code="account_exists")
+        user = User(
+            id=new_id(), email=email, product="hire",
+            # Unusable password — walk-ins sign in with Student ID + phone.
+            password_hash=hash_password(secrets.token_urlsafe(24), rounds=self.cfg.BCRYPT_ROUNDS),
+            full_name=full_name, tenant_id=self.cfg.DEFAULT_TENANT_ID,
+            email_verified=False, status="active",
+        )
+        s.add(user)
+        s.flush()
         self.assign_role(s, user.id, "student", None)
         s.flush()
         tokens = self._issue_tokens(s, user, device="drive")
-        return {"user_id": user.id, "email": user.email,
-                "full_name": user.full_name, **tokens}
+        return {"user_id": user.id, "email": user.email, "full_name": user.full_name, **tokens}
+
+    def drive_session(self, s: Session, user_id: str) -> dict:
+        """Sign in an existing walk-in whose identity the candidate service has
+        already checked. Candidate-only, active Hire accounts only."""
+        user = s.get(User, user_id)
+        if (user is None or user.product != "hire" or user.status != "active"
+                or not self._is_candidate_only(s, user)):
+            raise Unauthorized("Not a drive candidate account", code="invalid_candidate")
+        self.assign_role(s, user.id, "student", None)
+        s.flush()
+        tokens = self._issue_tokens(s, user, device="drive")
+        return {"user_id": user.id, "email": user.email, "full_name": user.full_name, **tokens}
 
     # ---------- Workshop & Event Management sign-in ----------
     def _learn_student(self, s: Session, email: str, full_name: str | None) -> User:
