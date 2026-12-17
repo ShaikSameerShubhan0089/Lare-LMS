@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Plus, CheckCircle2, Wand2, Trash2, ClipboardList, Code2, ListChecks, AlertTriangle, Upload, Download, Shuffle } from "lucide-react";
+import { Plus, CheckCircle2, Wand2, Trash2, ClipboardList, Code2, ListChecks, AlertTriangle, Upload, Download, Shuffle, Lock } from "lucide-react";
 import { Card, Badge, Button, Field, Input } from "../../components/ui/primitives.jsx";
 import { PageHeader, Loading, DataSource } from "../../components/ui/states.jsx";
 import { useAsync } from "../../hooks/useAsync.js";
@@ -185,31 +185,6 @@ function ExamBuilder() {
   const [existing, setExisting] = useState([]); // exams already created for the drive
   // Each student gets their own question order and option order (server-side).
   const [shuffle, setShuffle] = useState(true);
-  const [csvMsg, setCsvMsg] = useState(null);
-
-  // Read an uploaded CSV into the builder. Questions land as normal editable
-  // rows grouped by their "section" column — nothing is saved until
-  // "Create exam", so the recruiter can review and fix first.
-  async function importCsv(file) {
-    if (!file) return;
-    const text = await file.text();
-    const fallback = sections[sections.length - 1]?.title || "Section 1";
-    const { sections: got, count, errors } = questionsFromCsv(text, fallback);
-    if (count) {
-      setSections((cur) => {
-        const next = cur.map((sec) => ({ ...sec, questions: [...sec.questions] }));
-        for (const g of got) {
-          const hit = next.find((sec) => (sec.title || "").trim().toLowerCase() === g.title.toLowerCase());
-          if (hit) hit.questions.push(...g.questions);
-          else next.push({ title: g.title, questions: g.questions });
-        }
-        // An empty placeholder section would only block publishing.
-        const filled = next.filter((sec) => sec.questions.length);
-        return filled.length ? filled : next;
-      });
-    }
-    setCsvMsg({ file: file.name, count, sections: got.length, errors });
-  }
 
   async function reloadExisting(did) {
     setExisting(await api.listExams(did).catch(() => []));
@@ -338,45 +313,6 @@ function ExamBuilder() {
         </div>
       )}
 
-      {/* Bulk: build the paper from a spreadsheet. */}
-      <div className="mt-4 rounded-2xl border border-dashed border-amber-500/50 bg-amber-500/[0.04] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-ink-900 flex items-center gap-1.5">
-              <Upload size={15} className="text-amber-600 dark:text-amber-400" /> Upload questions from CSV
-            </p>
-            <p className="text-xs text-slate-500 mt-0.5">
-              One row per question: <span className="font-mono">section, question, option_a … option_f, correct, weight</span>.
-              Correct = letter (B), number (2) or the option text.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="ghost" type="button" onClick={downloadCsvTemplate}><Download size={14} /> Template</Button>
-            <label className="inline-flex">
-              <input type="file" accept=".csv,text/csv" className="sr-only"
-                onChange={(e) => { importCsv(e.target.files?.[0]); e.target.value = ""; }} />
-              <span className="inline-flex items-center gap-2 h-9 px-4 rounded-full bg-amber-400 text-navy-900 text-sm font-semibold shadow-gold cursor-pointer hover:bg-amber-500">
-                <Upload size={14} /> Choose CSV
-              </span>
-            </label>
-          </div>
-        </div>
-        {csvMsg && (
-          <div className={`mt-3 rounded-xl px-3 py-2 text-sm ${csvMsg.count ? "bg-teal-500/10 text-teal-600" : "bg-rose-500/10 text-rose-600"}`}>
-            <p className="font-medium">
-              {csvMsg.count
-                ? `${csvMsg.file}: added ${csvMsg.count} question${csvMsg.count === 1 ? "" : "s"} in ${csvMsg.sections} section${csvMsg.sections === 1 ? "" : "s"} — review below, then Create exam.`
-                : `${csvMsg.file}: no questions could be read.`}
-            </p>
-            {csvMsg.errors.length > 0 && (
-              <ul className="mt-1.5 ml-5 list-disc text-rose-600 text-xs space-y-0.5 max-h-32 overflow-y-auto">
-                {csvMsg.errors.map((e) => <li key={e}>{e}</li>)}
-              </ul>
-            )}
-          </div>
-        )}
-      </div>
-
       <div className="mt-4 space-y-4">
         {sections.map((sec, i) => (
           <div key={i} className="rounded-lg border border-slate-200 p-3">
@@ -392,25 +328,30 @@ function ExamBuilder() {
               {sec.questions.map((q, j) => (
                 <div key={j} className="rounded-md bg-slate-50 p-3">
                   <div className="flex items-center justify-between mb-2">
-                    <Badge tone={q.type === "coding" ? "amber" : "brand"}>{q.type === "coding" ? "Coding" : "MCQ"}</Badge>
+                    <span className="flex items-center gap-1.5">
+                      <Badge tone={q.type === "coding" ? "amber" : "brand"}>{q.type === "coding" ? "Coding" : "MCQ"}</Badge>
+                      {q.source === "csv" && <Badge tone="slate"><Lock size={11} /> From CSV · locked</Badge>}
+                    </span>
                     <button onClick={() => removeQ(i, j)} className="text-slate-300 hover:text-rose-500"><Trash2 size={14} /></button>
                   </div>
-                  <textarea value={q.stem} onChange={(e) => setQ(i, j, { stem: e.target.value })} placeholder="Question…"
+                  <textarea value={q.stem} readOnly={q.source === "csv"} onChange={(e) => setQ(i, j, { stem: e.target.value })} placeholder="Question…"
                     className="w-full min-h-[52px] p-2 rounded-md border border-slate-200 text-sm text-ink-900" />
                   {q.type === "mcq" ? (
                     <div className="mt-2 space-y-1.5">
                       {q.options.map((o, k) => (
                         <div key={o.id} className="flex items-center gap-2">
-                          <input type="radio" name={`c-${i}-${j}`} checked={q.correct === o.id} onChange={() => setQ(i, j, { correct: o.id })} className="accent-teal-500" title="Correct answer" />
+                          <input type="radio" name={`c-${i}-${j}`} checked={q.correct === o.id} disabled={q.source === "csv"} onChange={() => setQ(i, j, { correct: o.id })} className="accent-teal-500" title="Correct answer" />
                           <span className="text-xs font-semibold text-slate-400 w-4">{o.id.toUpperCase()}</span>
-                          <Input value={o.text} onChange={(e) => setQ(i, j, { options: q.options.map((x) => (x.id === o.id ? { ...x, text: e.target.value } : x)) })} className="h-8" placeholder={`Option ${o.id.toUpperCase()}`} />
-                          {q.options.length > 2 && <button onClick={() => setQ(i, j, { options: q.options.filter((x) => x.id !== o.id) })} className="text-slate-300 hover:text-rose-500"><Trash2 size={13} /></button>}
+                          <Input value={o.text} readOnly={q.source === "csv"} onChange={(e) => setQ(i, j, { options: q.options.map((x) => (x.id === o.id ? { ...x, text: e.target.value } : x)) })} className="h-8" placeholder={`Option ${o.id.toUpperCase()}`} />
+                          {q.options.length > 2 && q.source !== "csv" && <button onClick={() => setQ(i, j, { options: q.options.filter((x) => x.id !== o.id) })} className="text-slate-300 hover:text-rose-500"><Trash2 size={13} /></button>}
                         </div>
                       ))}
-                      {q.options.length < MAX_OPTIONS && (
+                      {q.options.length < MAX_OPTIONS && q.source !== "csv" && (
                         <button onClick={() => setQ(i, j, { options: [...q.options, { id: "abcdef".split("").find((c) => !q.options.some((x) => x.id === c)), text: "" }] })} className="text-xs text-brand-600 hover:underline flex items-center gap-1"><Plus size={12} /> Add option</button>
                       )}
-                      <p className="text-[11px] text-slate-400">Select the radio next to the correct option.</p>
+                      <p className="text-[11px] text-slate-400">{q.source === "csv"
+                        ? "Exactly as in your CSV — remove it and re-upload to change it."
+                        : "Select the radio next to the correct option."}</p>
                     </div>
                   ) : (
                     <div className="mt-2 space-y-3">
@@ -445,7 +386,10 @@ function ExamBuilder() {
               <Button size="sm" variant="secondary" onClick={() => addQ(i, blankCoding())}><Code2 size={14} /> Coding</Button>
             </div>
 
-            <AIGenerate onAdd={(qs) => setSec(i, { questions: [...sections[i].questions, ...qs] })} />
+            <div className="flex flex-wrap items-start gap-x-5">
+              <AIGenerate onAdd={(qs) => setSec(i, { questions: [...sections[i].questions, ...qs] })} />
+              <CsvUpload onAdd={(qs) => setSec(i, { questions: [...sections[i].questions, ...qs] })} />
+            </div>
           </div>
         ))}
       </div>
@@ -554,6 +498,68 @@ function AIGenerate({ onAdd }) {
       <div className="flex gap-2">
         <Button size="sm" onClick={run} disabled={busy}><Wand2 size={13} /> {busy ? "Generating…" : "Generate"}</Button>
         <Button size="sm" variant="secondary" onClick={() => { setOpen(false); setErr(""); }} disabled={busy}>Cancel</Button>
+      </div>
+    </div>
+  );
+}
+
+// Per-section CSV upload — the same flow as "Generate with AI": pick a file,
+// see what was read, then add the questions to this section of the drive's
+// paper. Questions are taken exactly as written and locked (source: "csv").
+function CsvUpload({ onAdd }) {
+  const [open, setOpen] = useState(false);
+  const [read, setRead] = useState(null); // { file, questions, errors }
+
+  async function pick(file) {
+    if (!file) return;
+    const { sections: got, errors } = questionsFromCsv(await file.text());
+    const questions = got.flatMap((g) => g.questions).map((q) => ({ ...q, source: "csv" }));
+    setRead({ file: file.name, questions, errors });
+  }
+  const close = () => { setOpen(false); setRead(null); };
+
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)}
+        className="mt-2 text-sm text-amber-700 dark:text-amber-400 hover:underline flex items-center gap-1">
+        <Upload size={14} /> Upload CSV
+      </button>
+    );
+  }
+  return (
+    <div className="mt-3 w-full rounded-md border border-amber-500/40 bg-amber-500/5 p-3 space-y-2">
+      <p className="text-xs font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1"><Upload size={13} /> Upload questions from CSV</p>
+      <p className="text-[11px] text-slate-500">
+        Columns: <span className="font-mono">question, option_a … option_f, correct, weight</span>.
+        Correct = letter (B), number (2) or the option text. Questions are used exactly as written.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="inline-flex">
+          <input type="file" accept=".csv,text/csv" className="sr-only"
+            onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+          <span className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-amber-400 text-navy-900 text-sm font-semibold shadow-gold cursor-pointer hover:bg-amber-500">
+            <Upload size={13} /> Choose file
+          </span>
+        </label>
+        <Button size="sm" variant="ghost" type="button" onClick={downloadCsvTemplate}><Download size={13} /> Template</Button>
+      </div>
+      {read && (
+        <div className={`rounded-md px-3 py-2 text-xs ${read.questions.length ? "bg-teal-500/10 text-teal-600" : "bg-rose-500/10 text-rose-600"}`}>
+          <p className="font-medium">{read.file}: {read.questions.length
+            ? `${read.questions.length} question${read.questions.length === 1 ? "" : "s"} ready to add.`
+            : "no questions could be read."}</p>
+          {read.errors.length > 0 && (
+            <ul className="mt-1 ml-4 list-disc text-rose-600 space-y-0.5 max-h-28 overflow-y-auto">
+              {read.errors.map((e) => <li key={e}>{e}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+      <div className="flex gap-2">
+        <Button size="sm" disabled={!read?.questions.length} onClick={() => { onAdd(read.questions); close(); }}>
+          <Plus size={13} /> Add {read?.questions.length || ""} to this section
+        </Button>
+        <Button size="sm" variant="secondary" onClick={close}>Cancel</Button>
       </div>
     </div>
   );

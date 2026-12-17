@@ -48,6 +48,7 @@ export default function DriveConsole() {
   const detail = useAsync(() => withFallback(api.drive(id), {}), [id]);
   const [tab, setTab] = useState("command");
   const [drive, setDrive] = useState(null);
+  const [openErr, setOpenErr] = useState("");
   const [lens, setLens] = useState("recruiter");
 
   if (detail.loading) return <Loading />;
@@ -90,10 +91,17 @@ export default function DriveConsole() {
             </label>
             <Badge tone={d.status === "open" ? "teal" : "slate"}>{d.status || "draft"}</Badge>
             {d.status !== "open" && (
-              <Button onClick={async () => { try { await api.openDrive(id); } catch { /* keep */ } setDrive({ ...d, status: "open" }); }}>
+              <Button onClick={async () => {
+                // Only show "open" once the server agrees — a failed open used to
+                // look open here while walk-in registration still saw a draft.
+                setOpenErr("");
+                try { await api.openDrive(id); setDrive({ ...d, status: "open" }); }
+                catch (e) { setOpenErr(e?.message || "Could not open the drive."); }
+              }}>
                 <Rocket size={17} /> Open drive
               </Button>
             )}
+            {openErr && <span className="text-sm text-rose-600 basis-full text-right">{openErr}</span>}
           </div>
         </div>
       </div>
