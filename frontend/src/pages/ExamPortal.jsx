@@ -612,7 +612,7 @@ function Runner({ exam: demoExam, live, onExit }) {
                 <CodeAnswer q={q} answer={answers[q.id]} onSave={(payload) => saveCode(q.id, payload)} />
               ) : (
                 <div className="mt-4 space-y-2">
-                  {(q.options || []).map((opt) => {
+                  {(q.options || []).map((opt, oi) => {
                     const [oid, text] = Array.isArray(opt) ? opt : [opt.id, opt.text];
                     const chosen = answers[q.id] === oid || answers[q.id]?.option === oid;
                     return (
@@ -627,7 +627,9 @@ function Runner({ exam: demoExam, live, onExit }) {
                         <span className={`grid place-items-center h-6 w-6 shrink-0 rounded-full text-xs font-semibold ${
                           chosen ? "bg-brand-500 text-white" : "bg-slate-100 text-slate-500"
                         }`}>
-                          {String(oid).toUpperCase()}
+                          {/* Label by on-screen position: options are shuffled per
+                              candidate, so the stored id would leak the original order. */}
+                          {String.fromCharCode(65 + oi)}
                         </span>
                         {text || ""}
                       </button>

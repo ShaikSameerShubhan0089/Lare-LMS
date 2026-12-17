@@ -34,6 +34,8 @@ class ExamIn(BaseModel):
     total_time_min: int = Field(default=60, ge=1)
     negative_marking: float = Field(default=0.0, ge=0)
     nav_rule: str = Field(default="free", pattern="^(free|linear)$")
+    # Give every candidate their own question order and option order.
+    shuffle: bool = True
     sections: list[SectionIn]
 
 

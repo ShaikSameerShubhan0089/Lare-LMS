@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
-import { Plus, CheckCircle2, Wand2, Trash2, ClipboardList, Code2, ListChecks, AlertTriangle } from "lucide-react";
+import { Plus, CheckCircle2, Wand2, Trash2, ClipboardList, Code2, ListChecks, AlertTriangle, Upload, Download, Shuffle } from "lucide-react";
 import { Card, Badge, Button, Field, Input } from "../../components/ui/primitives.jsx";
 import { PageHeader, Loading, DataSource } from "../../components/ui/states.jsx";
 import { useAsync } from "../../hooks/useAsync.js";
 import { api, withFallback } from "../../lib/api.js";
 import { demoQuestions } from "../../lib/demo.js";
+import { questionsFromCsv, downloadCsvTemplate, MAX_OPTIONS } from "../../lib/questionCsv.js";
 
 const DIFF_TONE = { easy: "teal", medium: "amber", hard: "rose" };
 
@@ -182,6 +183,33 @@ function ExamBuilder() {
   const [rounds, setRounds] = useState([]);
   const [roundId, setRoundId] = useState("");
   const [existing, setExisting] = useState([]); // exams already created for the drive
+  // Each student gets their own question order and option order (server-side).
+  const [shuffle, setShuffle] = useState(true);
+  const [csvMsg, setCsvMsg] = useState(null);
+
+  // Read an uploaded CSV into the builder. Questions land as normal editable
+  // rows grouped by their "section" column — nothing is saved until
+  // "Create exam", so the recruiter can review and fix first.
+  async function importCsv(file) {
+    if (!file) return;
+    const text = await file.text();
+    const fallback = sections[sections.length - 1]?.title || "Section 1";
+    const { sections: got, count, errors } = questionsFromCsv(text, fallback);
+    if (count) {
+      setSections((cur) => {
+        const next = cur.map((sec) => ({ ...sec, questions: [...sec.questions] }));
+        for (const g of got) {
+          const hit = next.find((sec) => (sec.title || "").trim().toLowerCase() === g.title.toLowerCase());
+          if (hit) hit.questions.push(...g.questions);
+          else next.push({ title: g.title, questions: g.questions });
+        }
+        // An empty placeholder section would only block publishing.
+        const filled = next.filter((sec) => sec.questions.length);
+        return filled.length ? filled : next;
+      });
+    }
+    setCsvMsg({ file: file.name, count, sections: got.length, errors });
+  }
 
   async function reloadExisting(did) {
     setExisting(await api.listExams(did).catch(() => []));
@@ -257,7 +285,7 @@ function ExamBuilder() {
             language: (q.languages && q.languages[0]) || "python" }
         : { question_id: `q-${i}-${j}`, type: "mcq", correct: { option: q.correct }, weight: Number(q.weight) || 1 })));
     try {
-      const exam = await api.createExam({ title, drive_id: driveId, round_id: roundId || null, total_time_min: Number(timeMin), sections: examSections });
+      const exam = await api.createExam({ title, drive_id: driveId, round_id: roundId || null, total_time_min: Number(timeMin), shuffle, sections: examSections });
       await api.upsertEvalKey({ exam_id: exam.id, items, passing_pct: Number(passPct) }).catch(() => {});
       setResult({ id: exam.id, title: exam.title });
       await reloadExisting(driveId);           // mark this round as done (green tick)
@@ -310,6 +338,45 @@ function ExamBuilder() {
         </div>
       )}
 
+      {/* Bulk: build the paper from a spreadsheet. */}
+      <div className="mt-4 rounded-2xl border border-dashed border-amber-500/50 bg-amber-500/[0.04] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-ink-900 flex items-center gap-1.5">
+              <Upload size={15} className="text-amber-600 dark:text-amber-400" /> Upload questions from CSV
+            </p>
+            <p className="text-xs text-slate-500 mt-0.5">
+              One row per question: <span className="font-mono">section, question, option_a … option_f, correct, weight</span>.
+              Correct = letter (B), number (2) or the option text.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" type="button" onClick={downloadCsvTemplate}><Download size={14} /> Template</Button>
+            <label className="inline-flex">
+              <input type="file" accept=".csv,text/csv" className="sr-only"
+                onChange={(e) => { importCsv(e.target.files?.[0]); e.target.value = ""; }} />
+              <span className="inline-flex items-center gap-2 h-9 px-4 rounded-full bg-amber-400 text-navy-900 text-sm font-semibold shadow-gold cursor-pointer hover:bg-amber-500">
+                <Upload size={14} /> Choose CSV
+              </span>
+            </label>
+          </div>
+        </div>
+        {csvMsg && (
+          <div className={`mt-3 rounded-xl px-3 py-2 text-sm ${csvMsg.count ? "bg-teal-500/10 text-teal-600" : "bg-rose-500/10 text-rose-600"}`}>
+            <p className="font-medium">
+              {csvMsg.count
+                ? `${csvMsg.file}: added ${csvMsg.count} question${csvMsg.count === 1 ? "" : "s"} in ${csvMsg.sections} section${csvMsg.sections === 1 ? "" : "s"} — review below, then Create exam.`
+                : `${csvMsg.file}: no questions could be read.`}
+            </p>
+            {csvMsg.errors.length > 0 && (
+              <ul className="mt-1.5 ml-5 list-disc text-rose-600 text-xs space-y-0.5 max-h-32 overflow-y-auto">
+                {csvMsg.errors.map((e) => <li key={e}>{e}</li>)}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+
       <div className="mt-4 space-y-4">
         {sections.map((sec, i) => (
           <div key={i} className="rounded-lg border border-slate-200 p-3">
@@ -340,8 +407,8 @@ function ExamBuilder() {
                           {q.options.length > 2 && <button onClick={() => setQ(i, j, { options: q.options.filter((x) => x.id !== o.id) })} className="text-slate-300 hover:text-rose-500"><Trash2 size={13} /></button>}
                         </div>
                       ))}
-                      {q.options.length < 4 && (
-                        <button onClick={() => setQ(i, j, { options: [...q.options, { id: "abcd"[q.options.length], text: "" }] })} className="text-xs text-brand-600 hover:underline flex items-center gap-1"><Plus size={12} /> Add option</button>
+                      {q.options.length < MAX_OPTIONS && (
+                        <button onClick={() => setQ(i, j, { options: [...q.options, { id: "abcdef".split("").find((c) => !q.options.some((x) => x.id === c)), text: "" }] })} className="text-xs text-brand-600 hover:underline flex items-center gap-1"><Plus size={12} /> Add option</button>
                       )}
                       <p className="text-[11px] text-slate-400">Select the radio next to the correct option.</p>
                     </div>
@@ -385,6 +452,14 @@ function ExamBuilder() {
 
       <button onClick={() => setSections((ss) => [...ss, { title: "New Section", questions: [] }])}
         className="mt-3 text-sm text-brand-600 hover:underline flex items-center gap-1"><Plus size={14} /> Add section</button>
+
+      <label className="mt-4 flex items-start gap-2.5 rounded-xl border border-slate-200 bg-surface p-3 text-sm cursor-pointer">
+        <input type="checkbox" checked={shuffle} onChange={(e) => setShuffle(e.target.checked)} className="mt-0.5 accent-amber-500" />
+        <span>
+          <span className="font-semibold text-ink-900 flex items-center gap-1.5"><Shuffle size={14} className="text-amber-600 dark:text-amber-400" /> Shuffle for every student</span>
+          <span className="block text-xs text-slate-500 mt-0.5">Each student gets their own question order (within each section) and option order. Grading is unaffected.</span>
+        </span>
+      </label>
 
       <div className="mt-4">
         <Button onClick={create} disabled={busy || !driveId || totalQ === 0} title={!driveId ? "Select a drive" : totalQ === 0 ? "Add at least one question" : ""}>

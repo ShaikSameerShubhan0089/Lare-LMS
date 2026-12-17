@@ -3,6 +3,7 @@ auto-save, resume, auto-submit."""
 from __future__ import annotations
 
 import os
+import random
 import threading
 import time
 from datetime import datetime, timezone
@@ -39,7 +40,30 @@ def _snapshot(e: Exam) -> SimpleNamespace:
         id=e.id, drive_id=e.drive_id, round_id=e.round_id, title=e.title,
         total_time_min=e.total_time_min, nav_rule=e.nav_rule,
         window_start=e.window_start, window_end=e.window_end,
-        sections=e.sections)
+        sections=e.sections, shuffle=e.shuffle is not False)
+
+
+def _shuffled_sections(sections: list, seed: str) -> list:
+    """This candidate's view of the paper: questions shuffled within each
+    section and options shuffled within each question. Seeded by the exam
+    session id, so the order is random per candidate yet stable across resume
+    and refresh. Question and option ids never change, so saved answers and
+    grading (which compare ids) are unaffected. Returns copies — the cached
+    paper is shared between candidates and must not be mutated."""
+    rng = random.Random(seed)
+    out = []
+    for sec in sections:
+        qs = []
+        for q in sec.get("questions", []):
+            q = dict(q)
+            opts = list(q.get("options") or [])
+            if len(opts) > 1:
+                rng.shuffle(opts)
+                q["options"] = opts
+            qs.append(q)
+        rng.shuffle(qs)
+        out.append({**sec, "questions": qs})
+    return out
 
 
 class ExamEngine:
@@ -54,7 +78,7 @@ class ExamEngine:
         exam = Exam(id=new_id(), drive_id=data.drive_id, round_id=data.round_id,
                     title=data.title, total_time_min=data.total_time_min,
                     negative_marking=data.negative_marking, nav_rule=data.nav_rule,
-                    sections=sections)
+                    shuffle=data.shuffle, sections=sections)
         s.add(exam)
         s.flush()
         return exam
@@ -238,6 +262,8 @@ class ExamEngine:
                 select(ExamAnswer).where(ExamAnswer.session_id == sess.id)
             ).scalars().all()
         }
+        sections = (_shuffled_sections(exam.sections, sess.id)
+                    if getattr(exam, "shuffle", True) else exam.sections)
         return {
             "session_id": sess.id, "exam_id": eid, "title": exam.title,
             "status": sess.status, "remaining_sec": self._remaining(exam, sess),
@@ -246,7 +272,7 @@ class ExamEngine:
                 {"id": sec["id"], "title": sec["title"], "order": sec["order"],
                  "locked": sess.section_state.get(sec["id"], {}).get("locked", False),
                  "questions": sec.get("questions", [])}
-                for sec in sorted(exam.sections, key=lambda x: x["order"])
+                for sec in sorted(sections, key=lambda x: x["order"])
             ],
             "answers": answers,
         }

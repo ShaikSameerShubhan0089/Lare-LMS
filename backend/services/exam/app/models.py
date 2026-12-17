@@ -37,6 +37,9 @@ class Exam(Base):
     # sections: [{"id","title","order","time_limit_min",
     #             "questions":[{"id","type","stem","options","weight"}]}]
     sections: Mapped[list] = mapped_column(JSON, default=list)
+    # Per-candidate shuffle of question order (within each section) and option
+    # order. NULL on papers created before this column existed = on.
+    shuffle: Mapped[bool | None] = mapped_column(Boolean, default=True, nullable=True)
     window_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     window_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
