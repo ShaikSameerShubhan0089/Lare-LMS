@@ -1412,9 +1412,11 @@ CREATE TABLE IF NOT EXISTS exam.exams (
     negative_marking double precision NOT NULL,
     nav_rule character varying(8) NOT NULL,
     sections json NOT NULL,
+    shuffle boolean,
     window_start timestamp with time zone,
     window_end timestamp with time zone
 );
+ALTER TABLE exam.exams ADD COLUMN IF NOT EXISTS shuffle boolean;
 
 CREATE TABLE IF NOT EXISTS files.files (
     id character varying NOT NULL,
