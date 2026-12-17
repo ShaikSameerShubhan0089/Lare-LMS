@@ -77,6 +77,24 @@ r = c.post("/auth/v1/register", json={"email": "gw-test@aditya.edu", "password":
 show("register via gateway (public)", r)
 if r.status_code not in (201, 409): fails.append("register")
 
+# ---- Workshop & Event Management routing ----
+# public verify needs no sign-in and reaches the event service
+r = c.get("/lms/v1/wem/public/verify/LARE-NOPE-2026-0001")
+body = show("wem public verify, no token (expect 404 CERT_NOT_FOUND)", r)
+if r.status_code != 404 or body["errors"][0]["code"] != "CERT_NOT_FOUND":
+    fails.append("wem-public")
+# a student reaches events without the class Access Gate grant
+r = c.post("/auth/v1/login", json={"email": "gw-test@aditya.edu", "password": "Passw0rd!"})
+stud = (r.get_json() or {}).get("data", {}).get("access_token")
+r = c.get("/lms/v1/wem/events", headers={"Authorization": f"Bearer {stud}"})
+show("wem events as a student, no access grant (expect 200)", r)
+if r.status_code != 200: fails.append("wem-gate-exempt")
+# the internal student-session endpoint cannot be called from outside
+r = c.post("/auth/v1/internal/student-session", json={"email": "x@example.com"},
+           headers={"X-Internal-Token": "forged"})
+show("internal student-session from outside (expect 401/403/404)", r)
+if r.status_code not in (401, 403, 404): fails.append("wem-internal-blocked")
+
 print("\n" + "=" * 40)
 if fails:
     print("FAILURES:", fails); sys.exit(1)

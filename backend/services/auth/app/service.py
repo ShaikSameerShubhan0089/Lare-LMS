@@ -35,6 +35,15 @@ def _utcnow() -> datetime:
 # Passwordless Drive sessions may only ever be minted for plain candidates. An
 # account holding any other role (recruiter, admin, ...) must sign in normally.
 _DRIVE_ALLOWED_ROLES = {"student"}
+_GOOGLE_JWKS = None
+
+
+def _google_jwks():
+    global _GOOGLE_JWKS
+    if _GOOGLE_JWKS is None:
+        from jwt import PyJWKClient
+        _GOOGLE_JWKS = PyJWKClient("https://www.googleapis.com/oauth2/v3/certs", cache_keys=True)
+    return _GOOGLE_JWKS
 
 # Brute-force cap on 6-digit codes: attempts per user per window.
 _OTP_MAX_ATTEMPTS = 5
@@ -238,6 +247,66 @@ class AuthService:
         tokens = self._issue_tokens(s, user, device="drive")
         return {"user_id": user.id, "email": user.email,
                 "full_name": user.full_name, **tokens}
+
+    # ---------- Workshop & Event Management sign-in ----------
+    def _learn_student(self, s: Session, email: str, full_name: str | None) -> User:
+        """Get-or-create the Learn account for a proven mailbox. A new account is a
+        student with an unusable password; an existing one must be active."""
+        email = email.lower().strip()
+        user = s.execute(
+            select(User).where(User.email == email, User.product == "learn")
+        ).scalar_one_or_none()
+        if user is None:
+            user = User(
+                id=new_id(), email=email, product="learn",
+                password_hash=hash_password(secrets.token_urlsafe(24), rounds=self.cfg.BCRYPT_ROUNDS),
+                full_name=full_name, tenant_id=self.cfg.DEFAULT_TENANT_ID,
+                email_verified=True, status="active",
+            )
+            s.add(user)
+            s.flush()
+            self.assign_role(s, user.id, "student", None)
+            s.flush()
+        if user.status != "active":
+            raise Forbidden("Account is not active", code="account_inactive")
+        if user.locked_until and _lock_active(user.locked_until):
+            raise TooManyRequests("Account temporarily locked", code="account_locked")
+        user.email_verified = True
+        if full_name and not user.full_name:
+            user.full_name = full_name
+        return user
+
+    def event_student_session(self, s: Session, email: str, full_name: str | None) -> dict:
+        """Called by the event service after a student proved their roll number with
+        an emailed code. Signs in only student-only accounts: staff use the login."""
+        user = self._learn_student(s, email, full_name)
+        if not self._is_candidate_only(s, user):
+            raise Forbidden("Staff accounts sign in with their password",
+                            code="staff_account")
+        tokens = self._issue_tokens(s, user, device="event")
+        return {"user_id": user.id, "email": user.email, "full_name": user.full_name, **tokens}
+
+    def google_login(self, s: Session, credential: str, device: str | None) -> dict:
+        """Sign in to Learn with a Google ID token (verified against Google's keys)."""
+        if not self.cfg.GOOGLE_CLIENT_ID:
+            raise NotFound("Google sign-in is not enabled", code="google_disabled")
+        import jwt as pyjwt
+        try:
+            key = _google_jwks().get_signing_key_from_jwt(credential)
+            claims = pyjwt.decode(credential, key.key, algorithms=["RS256"],
+                                  audience=self.cfg.GOOGLE_CLIENT_ID,
+                                  issuer=["https://accounts.google.com", "accounts.google.com"])
+        except Exception as e:  # noqa: BLE001
+            raise Unauthorized("Google sign-in failed", code="invalid_google_token") from e
+        if not claims.get("email") or not claims.get("email_verified"):
+            raise Unauthorized("Google did not confirm this email", code="invalid_google_token")
+        user = self._learn_student(s, claims["email"], claims.get("name"))
+        if user.mfa_enabled:
+            raise Forbidden("This account uses two-step sign-in; use your password",
+                            code="mfa_required")
+        user.failed_attempts = 0
+        tokens = self._issue_tokens(s, user, device=device or "google")
+        return {"user_id": user.id, "email": user.email, "full_name": user.full_name, **tokens}
 
     def login(self, s: Session, email: str, password: str, device: str | None,
               product: str = "learn") -> dict:

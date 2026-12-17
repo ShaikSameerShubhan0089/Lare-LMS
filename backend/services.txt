@@ -35,4 +35,5 @@ competency	competency	8028
 decision	decision	8029
 action	action	8030
 recruit_ai	recruit_ai	8031
+event	event	8032
 gateway	gateway	8000

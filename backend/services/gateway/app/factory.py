@@ -167,7 +167,8 @@ def build_app() -> Flask:
             # the code is validated) are exempt so the gate can be passed.
             roles = claims.get("roles", [])
             if ("student" in roles and full.startswith("/lms/v1/")
-                    and not full.startswith("/lms/v1/access")):
+                    and not full.startswith("/lms/v1/access")
+                    and not full.startswith("/lms/v1/wem")):   # events have their own enrolment
                 grant = request.headers.get("X-Access-Grant", "")
                 cohort_id = ""
                 valid = False

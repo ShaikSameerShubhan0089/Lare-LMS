@@ -23,6 +23,8 @@ POLICIES = {
     "content": {"bucket": "lms-content", "max": 25_000_000, "mime": ["*"]},
     "code": {"bucket": "code-submissions", "max": 2_000_000, "mime": ["*"]},
     "report": {"bucket": "reports", "max": 50_000_000, "mime": ["*"]},
+    # Workshop & Event Management: team documents and message attachments.
+    "event": {"bucket": "events", "max": 10 * 1024 * 1024, "mime": ["*"]},
     "proctor": {"bucket": "proctor", "max": 3_000_000, "mime": ["image/png", "image/jpeg"]},
 }
 

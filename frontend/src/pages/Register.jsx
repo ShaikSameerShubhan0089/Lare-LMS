@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { UserPlus } from "lucide-react";
 import { AuthLayout } from "./AuthLayout.jsx";
 import { Button, Field, Input } from "../components/ui/primitives.jsx";
@@ -17,7 +17,10 @@ export default function Register({ product = "learn" }) {
   const [form, setForm] = useState({ full_name: "", email: "", password: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const home = product === "hire" ? "/drive" : "/lms";
+  const [params] = useSearchParams();
+  const next = params.get("next");
+  const home = next && next.startsWith("/") && !next.startsWith("//")
+    ? next : product === "hire" ? "/drive" : "/lms";
   const loginTo = product === "hire" ? "/hire/login" : "/learn/login";
 
   const submit = async (e) => {

@@ -41,12 +41,14 @@ class GatewayConfig(BaseConfig):
         "drive-decision": os.getenv("DECISION_URL", "http://127.0.0.1:8029"),
         "drive-action": os.getenv("ACTION_URL", "http://127.0.0.1:8030"),
         "drive-recruit-ai": os.getenv("RECRUIT_AI_URL", "http://127.0.0.1:8031"),
+        "lms-event": os.getenv("EVENT_URL", "http://127.0.0.1:8032"),  # Workshop & Event Management
     }
 
     # Longest-prefix routing table: request path prefix -> upstream key.
     # Order does not matter; the router picks the longest matching prefix.
     ROUTES = {
         "/auth/": "auth",
+        "/lms/v1/wem": "lms-event",
         "/lms/v1/colleges": "lms-institution",
         "/lms/v1/access": "lms-institution",
         "/lms/v1/branches": "lms-institution",
@@ -134,6 +136,9 @@ class GatewayConfig(BaseConfig):
         "/files/v1/upload/",    # pre-signed upload (token-authenticated)
         "/files/v1/download/",  # pre-signed download (token-authenticated)
         "/org/v1/resolve",      # white-label branding by domain (pre-login)
+        "/lms/v1/wem/public/",  # event invite page, roll-number claim, certificate verify
+        "/lms/v1/wem/openapi.json",
+        "/auth/v1/google",      # Google sign-in (students)
     ]
 
     # Rate limiting (in-memory dev; Redis in prod).

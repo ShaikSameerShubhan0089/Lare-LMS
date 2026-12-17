@@ -49,6 +49,8 @@ def run_service(name: str, tmp: Path) -> bool:
         if name == "auth":
             steps.append([sys.executable, "manage.py", "seed"])
         steps.append([sys.executable, "tests/smoke.py"])
+        if (svc / "tests" / "flows.py").exists():
+            steps.append([sys.executable, "tests/flows.py"])
         return all(_run(cmd, svc, env, log) == 0 for cmd in steps)
 
 

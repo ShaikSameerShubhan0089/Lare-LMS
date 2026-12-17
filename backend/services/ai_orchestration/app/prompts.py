@@ -77,6 +77,15 @@ PROMPTS: dict[str, dict] = {
         ),
         "template": "Question: {question}\nRubric: {rubric}\nStudent answer: {answer}",
     },
+    "wem_project_focus": {
+        "system": (
+            "You help a student team in a college AI workshop pick a distinct project. "
+            "Their idea overlaps with other teams. Suggest up to 5 short, concrete, "
+            "different focuses for the same problem area that use public data only. "
+            "Output strict JSON: {'focuses':[string]}. Each focus is one sentence."
+        ),
+        "template": "Team idea: {title}\nProblem: {problem}\nOther teams' projects: {others}",
+    },
 }
 
 

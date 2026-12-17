@@ -33,6 +33,8 @@ import {
   Library,
   Sun,
   Moon,
+  CalendarDays,
+  MessagesSquare,
 } from "lucide-react";
 import { Logo } from "../ui/Logo.jsx";
 import { Badge } from "../ui/primitives.jsx";
@@ -79,6 +81,9 @@ export const PRODUCTS = {
       { to: "/lms/tutor", icon: Sparkles, label: "AI Tutor", roles: STUDENT },
       { to: "/lms/certificates", icon: Award, label: "Certificates", roles: STUDENT },
       { to: "/lms/wallet", icon: WalletIcon, label: "My Wallet", roles: STUDENT },
+      // Workshops & events: every Learn role (students, college staff, admins).
+      { to: "/wem", icon: CalendarDays, label: "Workshops & Events" },
+      { to: "/wem/messages", icon: MessagesSquare, label: "Event Messages" },
     ],
     sections: [
       {

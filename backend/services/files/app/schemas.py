@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 
 class UploadUrlIn(BaseModel):
-    purpose: str = Field(pattern="^(resume|avatar|certificate|content|code|report|proctor)$")
+    purpose: str = Field(pattern="^(resume|avatar|certificate|content|code|report|proctor|event)$")
     filename: str | None = None
     mime: str
     size: int = Field(ge=1)

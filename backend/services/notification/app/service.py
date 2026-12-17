@@ -110,6 +110,30 @@ DEFAULT_EMAIL_TEMPLATES = [
      "We would be grateful if you could review the candidate's profile beforehand "
      "and share your feedback after the session.\n\n"
      "Thank you once again for your valuable time and support." + SIGNATURE),
+    # Workshop & Event Management. Vars: {name, code, event, roll_no}.
+    ("wem_claim_otp", "Your code to join {event}",
+     "Dear {name},\n\n"
+     "Someone (we hope you) is joining {event} on LARE with roll number {roll_no}. "
+     "Your one-time code is:\n\n"
+     "    {code}\n\n"
+     "The code expires in 10 minutes and can be used only once. Do not share it "
+     "with anyone.\n\n"
+     "If this was not you, ignore this email and tell your event coordinator." + SIGNATURE),
+    # Vars: {name, college, email, link}.
+    ("wem_staff_invite", "Your LARE staff account is ready",
+     "Dear {name},\n\n"
+     "{college} has added you as staff on LARE for workshops and events.\n\n"
+     "    Sign-in email:  {email}\n"
+     "    Sign in at:     {link}\n\n"
+     "Use \"Forgot password\" on the sign-in page the first time to set your "
+     "password." + SIGNATURE),
+    # Vars: {name, event, certificate_no, link}.
+    ("wem_certificate", "Your certificate for {event}",
+     "Dear {name},\n\n"
+     "Congratulations! Your certificate for {event} is ready.\n\n"
+     "    Certificate number:  {certificate_no}\n"
+     "    Verify online:       {link}\n\n"
+     "Sign in to LARE and open the event to download the PDF." + SIGNATURE),
 ]
 
 

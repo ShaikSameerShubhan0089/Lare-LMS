@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./lib/auth.jsx";
 import { accessGrant } from "./lib/api.js";
 import AccessGate from "./pages/AccessGate.jsx";
@@ -43,6 +43,17 @@ const AdminConsole = lazy(() => import("./pages/admin/AdminConsole.jsx"));
 const CurriculumStudio = lazy(() => import("./pages/admin/CurriculumStudio.jsx"));
 const TrainerConsole = lazy(() => import("./pages/admin/TrainerConsole.jsx"));
 const AccessCodes = lazy(() => import("./pages/admin/AccessCodes.jsx"));
+// Workshop & Event Management
+const WemEvents = lazy(() => import("./pages/wem/Events.jsx"));
+const WemHub = lazy(() => import("./pages/wem/EventHub.jsx"));
+const WemManage = lazy(() => import("./pages/wem/Manage.jsx"));
+const WemMessages = lazy(() => import("./pages/wem/Messages.jsx"));
+const WemJoin = lazy(() => import("./pages/wem/Join.jsx"));
+const WemCheckin = lazy(() => import("./pages/wem/Checkin.jsx"));
+const WemQrScreen = lazy(() => import("./pages/wem/QrScreen.jsx"));
+const WemStaff = lazy(() => import("./pages/wem/Staff.jsx"));
+const WemSignatures = lazy(() => import("./pages/wem/Signatures.jsx"));
+const WemVerify = lazy(() => import("./pages/wem/Verify.jsx"));
 import { AppShell } from "./components/layout/AppShell.jsx";
 
 // Pages load on demand (code splitting): a student never downloads the recruiter
@@ -57,10 +68,15 @@ function PageLoading() {
 // guard, so staff pages must reject a student who types the URL directly.
 function Protected({ children, product, bare, roles, skipGate }) {
   const { user, loading } = useAuth();
+  const loc = useLocation();
   if (loading)
     return <div className="min-h-screen grid place-items-center text-slate-400">Loading…</div>;
   // Separate logins per product — bounce to the matching one.
-  if (!user) return <Navigate to={product === "drive" ? "/hire/login" : "/learn/login"} replace />;
+  if (!user) {
+    // Come back here after signing in (e.g. a scanned check-in QR code).
+    const next = encodeURIComponent(loc.pathname + loc.search);
+    return <Navigate to={`${product === "drive" ? "/hire/login" : "/learn/login"}?next=${next}`} replace />;
+  }
   if (roles?.length && !(user.roles || []).some((r) => roles.includes(r)))
     return <Navigate to={product === "lms" ? "/lms" : "/drive"} replace />;
   // LMS Access Gate — a student must present their class Access ID this session
@@ -111,6 +127,10 @@ const CONTENT_AUTHORS = ["super_admin", "company_admin", "college_admin", "train
 const contentAuthor = (el) => (
   <Protected product="lms" roles={CONTENT_AUTHORS}>{el}</Protected>
 );
+// Events have their own enrolment (roll-number claim), so they skip the class
+// Access Gate; the backend checks each event role.
+const wemPage = (el) => <Protected product="lms" skipGate>{el}</Protected>;
+const wemBare = (el) => <Protected product="lms" skipGate bare>{el}</Protected>;
 const drive = (el) => <Protected product="drive">{el}</Protected>;
 const driveStaff = (el) => (
   <Protected product="drive" roles={DRIVE_STAFF}>{el}</Protected>
@@ -135,6 +155,19 @@ export default function App() {
       <Route path="/drive/attend" element={<AttendDrive />} />
       <Route path="/verify/wallet/:verifyId" element={<WalletVerify />} />
       <Route path="/verify/:verifyId" element={<CertificateVerify />} />
+      <Route path="/wem/join/:code" element={<WemJoin />} />
+      <Route path="/wem/verify" element={<WemVerify />} />
+      <Route path="/wem/verify/:no" element={<WemVerify />} />
+
+      {/* ================= Workshops & events (LARE Learn) ================= */}
+      <Route path="/wem" element={wemPage(<WemEvents />)} />
+      <Route path="/wem/events/:id" element={wemPage(<WemHub />)} />
+      <Route path="/wem/events/:id/manage" element={wemPage(<WemManage />)} />
+      <Route path="/wem/messages" element={wemPage(<WemMessages />)} />
+      <Route path="/wem/checkin" element={wemBare(<WemCheckin />)} />
+      <Route path="/wem/sessions/:sid/screen" element={wemBare(<WemQrScreen />)} />
+      <Route path="/wem/staff" element={<Protected product="lms" skipGate roles={PLATFORM_ADMIN}><WemStaff /></Protected>} />
+      <Route path="/wem/signatures" element={<Protected product="lms" skipGate roles={["super_admin"]}><WemSignatures /></Protected>} />
 
       {/* ================= LARE Learn (LMS) ================= */}
       {/* Access Gate — students validate their class Access ID before entry. */}

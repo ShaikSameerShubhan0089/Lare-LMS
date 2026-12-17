@@ -566,3 +566,29 @@ export async function withFallback(promise, fallback) {
     return { data: IS_PROD ? blankShape(fallback) : fallback, live: false };
   }
 }
+
+// ---- Workshop & Event Management (/lms/v1/wem) ----
+export const wemFetch = (path, opts) => request(`/lms/v1/wem${path}`, opts);
+export const wem = {
+  get: (p) => wemFetch(p),
+  post: (p, body = {}) => wemFetch(p, { method: "POST", body }),
+  put: (p, body = {}) => wemFetch(p, { method: "PUT", body }),
+  patch: (p, body = {}) => wemFetch(p, { method: "PATCH", body }),
+  del: (p, body) => wemFetch(p, { method: "DELETE", body }),
+  // Binary downloads (exports, PDFs, zips) keep the refresh-on-401 behaviour.
+  download: async (p, filename) => {
+    const res = await wemFetch(p, { raw: true });
+    if (!res.ok) {
+      let msg = `Download failed (${res.status})`;
+      try { msg = (await res.json())?.errors?.[0]?.message || msg; } catch { /* binary */ }
+      throw new ApiError(msg, "download_failed", res.status);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  },
+};
+export const googleLogin = (credential) =>
+  request("/auth/v1/google", { method: "POST", body: { credential, product: "learn" }, auth: false });
