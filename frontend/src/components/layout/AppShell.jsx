@@ -35,7 +35,7 @@ import {
   CalendarDays,
   MessagesSquare,
 } from "lucide-react";
-import { Logo } from "../ui/Logo.jsx";
+import { BrandTile } from "../ui/Brand.jsx";
 import { Badge } from "../ui/primitives.jsx";
 import { useAuth } from "../../lib/auth.jsx";
 import { getTheme, toggleTheme } from "../../lib/theme.js";
@@ -60,7 +60,7 @@ export const PRODUCTS = {
     tagline: "Four years. One platform. Career-ready.",
     icon: GraduationCap,
     pill: "bg-brand-500/10 text-brand-700 ring-1 ring-brand-500/20",
-    tile: "bg-gradient-to-br from-brand-500 to-brand-600",
+    tile: "bg-gradient-to-br from-navy-600 to-navy-950 text-amber-400 shadow-navy",
     base: "/lms",
     gamified: true,
     items: [
@@ -113,7 +113,7 @@ export const PRODUCTS = {
     tagline: "Find the right talent, faster.",
     icon: Briefcase,
     pill: "bg-amber-500/10 text-amber-700 ring-1 ring-amber-500/20",
-    tile: "bg-gradient-to-br from-amber-500 to-amber-600",
+    tile: "bg-gradient-to-br from-amber-300 to-amber-500 text-navy-900 shadow-gold",
     base: "/drive",
     gamified: false,
     // Students only browse & take their drive tests here. No LMS anything.
@@ -141,9 +141,12 @@ function visibleItems(items, roles) {
   return items.filter((it) => !it.roles || roles.some((r) => it.roles.includes(r)));
 }
 
+// Active item: glass plate, gold rail and gold icon (company-site accents).
 const linkClass = ({ isActive }) =>
-  `w-full flex items-center gap-3 px-3 h-11 rounded-md text-sm font-medium transition-colors ${
-    isActive ? "bg-white/10 text-white" : "text-slate-300 hover:bg-white/5 hover:text-white"
+  `relative w-full flex items-center gap-3 px-3 h-11 rounded-xl text-sm font-medium transition-all ${
+    isActive
+      ? "bg-gradient-to-r from-white/[0.12] to-white/[0.03] text-white ring-1 ring-inset ring-white/10 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)] [&_svg]:text-amber-400 before:absolute before:-left-3 before:top-2.5 before:bottom-2.5 before:w-[3px] before:rounded-r-full before:bg-amber-400 before:shadow-[0_0_12px_rgba(255,201,74,0.8)]"
+      : "text-navy-300 hover:bg-white/[0.06] hover:text-white"
   }`;
 
 export function AppShell({ children, product = "lms" }) {
@@ -164,22 +167,34 @@ export function AppShell({ children, product = "lms" }) {
   const firstName = (user?.full_name || user?.email || "there").split(/[\s@]/)[0];
 
   return (
-    <div className="min-h-screen bg-slate-50 lg:grid lg:grid-cols-[260px_1fr]">
+    <div className="min-h-screen bg-slate-50 bg-[radial-gradient(ellipse_70%_40%_at_100%_0%,rgb(var(--c-brand-50)),transparent_70%)] lg:grid lg:grid-cols-[260px_1fr]">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-invert-900 focus:text-white focus:text-sm">Skip to content</a>
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-[260px] bg-invert-900 text-slate-200 flex flex-col transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-[260px] bg-navy-950 text-navy-300 flex flex-col overflow-hidden border-r border-white/5 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="px-4 py-4 flex items-center gap-3 border-b border-white/10">
-          <Logo dark size={64} />
-          <div className="min-w-0">
+        {/* Depth: navy glow + faint grid, as on the company site */}
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_120%_60%_at_0%_0%,rgba(27,58,107,0.75),transparent_60%)]" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.05] [background-image:linear-gradient(rgba(255,255,255,.7)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.7)_1px,transparent_1px)] [background-size:32px_32px]" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-24 -left-16 h-56 w-56 rounded-full bg-amber-400/10 blur-3xl" />
+
+        <div className="relative px-4 pt-5 pb-4 border-b border-white/10">
+          <div className="flex items-center gap-2.5">
+            <BrandTile src="/brand/lct-mark.webp" alt="Lare Consulting and Technologies" size={40} />
+            <BrandTile src="/brand/cloud-logo.webp" alt="LARE Cloud Solutions" size={40} />
+            <div className="min-w-0 leading-tight">
+              <p className="font-display text-[13px] font-bold tracking-wide text-white">LARE</p>
+              <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-navy-300">Cloud Solutions</p>
+            </div>
+          </div>
+          <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-3 backdrop-blur">
             <p className="font-display font-bold text-white text-[17px] leading-none">{cfg.title}</p>
-            <p className="text-[11px] text-amber-400/90 mt-1.5 leading-tight">{cfg.tagline}</p>
+            <p className="mt-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] leading-snug text-amber-400/90">{cfg.tagline}</p>
           </div>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto sidebar-scroll">
+        <nav className="relative flex-1 px-3 py-4 space-y-1 overflow-y-auto sidebar-scroll">
           {visibleItems(cfg.items, roles).map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end} onClick={() => setOpen(false)} className={linkClass}>
               <item.icon size={19} strokeWidth={1.75} />
@@ -190,7 +205,8 @@ export function AppShell({ children, product = "lms" }) {
           {cfg.sections.map((sec) =>
             roles.some((r) => sec.roles.includes(r)) ? (
               <div key={sec.title}>
-                <p className="px-3 pt-5 pb-2 text-[11px] font-semibold uppercase tracking-wide text-white/60">
+                <p className="flex items-center gap-2 px-3 pt-5 pb-2 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-amber-400/80">
+                  <span className="h-px w-4 bg-amber-400/60" />
                   {sec.title}
                 </p>
                 {sec.items
@@ -209,7 +225,7 @@ export function AppShell({ children, product = "lms" }) {
         {/* Settings + sign out. LARE Learn and LARE Hire are separate accounts,
             so there is no in-session product switch — signing into the other
             product means logging in with that account from the home page. */}
-        <div className="px-3 py-2 border-t border-white/10 space-y-1">
+        <div className="relative px-3 py-2 border-t border-white/10 space-y-1">
           <NavLink to={`${cfg.base}/settings`} onClick={() => setOpen(false)} className={linkClass}>
             <SettingsIcon size={19} strokeWidth={1.75} /> Settings
           </NavLink>
@@ -222,25 +238,21 @@ export function AppShell({ children, product = "lms" }) {
         </div>
 
         {/* Parent-company attribution */}
-        <div className="px-4 py-3.5 border-t border-white/10 flex items-center gap-3">
-          <img
-            src="/brand/lare-parent.webp"
-            alt="LARE Consulting & Technology Pvt. Ltd."
-            className="h-14 w-14 object-contain rounded-lg bg-surface p-1 shrink-0 shadow-sm"
-          />
-          <p className="text-[11px] leading-snug text-slate-400">
-            A unit of
-            <span className="block text-slate-200 font-semibold text-xs mt-0.5">LARE Consulting &amp; Technology Pvt. Ltd.</span>
+        <div className="relative px-4 py-3.5 border-t border-white/10 flex items-center gap-3">
+          <BrandTile src="/brand/lct-logo.webp" alt="Lare Consulting and Technologies" size={48} />
+          <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] leading-snug text-navy-300">
+            A company of
+            <span className="block font-sans normal-case tracking-normal text-white font-semibold text-xs mt-0.5">Lare Consulting and Technologies Pvt Ltd</span>
           </p>
         </div>
       </aside>
 
       {open && (
-        <div className="fixed inset-0 z-30 bg-invert-950/40 lg:hidden" onClick={() => setOpen(false)} />
+        <div className="fixed inset-0 z-30 bg-navy-950/60 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} />
       )}
 
       <div className="flex flex-col min-h-screen">
-        <header className="h-16 bg-surface border-b border-slate-200 flex items-center justify-between px-4 lg:px-8 sticky top-0 z-20">
+        <header className="h-[70px] bg-surface/80 backdrop-blur-xl border-b border-slate-200/70 shadow-[0_1px_0_rgba(255,255,255,0.6),0_10px_30px_-20px_rgba(10,22,51,0.25)] flex items-center justify-between px-4 lg:px-8 sticky top-0 z-20">
           <button
             className="lg:hidden grid place-items-center h-10 w-10 rounded-md hover:bg-slate-100"
             onClick={() => setOpen((o) => !o)}
@@ -249,17 +261,17 @@ export function AppShell({ children, product = "lms" }) {
             <Menu size={20} />
           </button>
           <div className="hidden lg:flex items-center gap-3.5">
-            <span className={`grid place-items-center h-12 w-12 rounded-xl text-white shadow-sm ${cfg.tile}`}>
+            <span className={`grid place-items-center h-11 w-11 rounded-xl ring-1 ring-inset ring-white/15 ${cfg.tile}`}>
               <cfg.icon size={24} strokeWidth={2} />
             </span>
             <div className="leading-tight">
               <p className="font-display font-bold text-ink-900 text-xl -mb-0.5">{cfg.title}</p>
-              <p className="text-[13px] text-slate-500 font-medium">{cfg.tagline}</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-600 dark:text-amber-400 mt-1">{cfg.tagline}</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
             <div className="hidden sm:block text-right leading-tight mr-1">
-              <p className="text-[11px] text-slate-500">Welcome back</p>
+              <p className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-slate-500">Welcome back</p>
               <p className="font-display font-semibold text-ink-900 text-sm -mt-0.5">{firstName}</p>
             </div>
             {cfg.gamified && (
@@ -267,7 +279,7 @@ export function AppShell({ children, product = "lms" }) {
             )}
             <button
               onClick={() => setThemeState(toggleTheme())}
-              className="grid place-items-center h-10 w-10 rounded-md hover:bg-slate-100 text-slate-500"
+              className="grid place-items-center h-10 w-10 rounded-full border border-slate-200 bg-surface hover:border-amber-500/60 text-slate-500 transition-colors"
               aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
               title={theme === "dark" ? "Light mode" : "Dark mode"}
             >
@@ -275,15 +287,15 @@ export function AppShell({ children, product = "lms" }) {
             </button>
             <button
               onClick={() => nav(`${cfg.base}/notifications`)}
-              className="relative grid place-items-center h-10 w-10 rounded-md hover:bg-slate-100"
+              className="relative grid place-items-center h-10 w-10 rounded-full border border-slate-200 bg-surface hover:border-amber-500/60 transition-colors"
               aria-label="Notifications"
             >
               <Bell size={19} strokeWidth={1.75} />
-              <span className="absolute top-2 right-2.5 h-2 w-2 rounded-full bg-rose-500" />
+              <span className="absolute top-2 right-2.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-surface" />
             </button>
             <button
               onClick={() => nav(`${cfg.base}/profile`)}
-              className="grid place-items-center h-10 w-10 rounded-full bg-invert-900 text-white text-sm font-semibold"
+              className="grid place-items-center h-10 w-10 rounded-full bg-gradient-to-br from-navy-600 to-navy-950 text-amber-400 text-sm font-semibold ring-2 ring-amber-400/70 ring-offset-2 ring-offset-surface shadow-navy"
               aria-label={`${initials} – profile`}
             >
               {initials}

@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { Flame, Trophy, Award, Star, ArrowRight, Code2, Target } from "lucide-react";
 import { Button, Badge, Card, XPBar, StatTile } from "../components/ui/primitives.jsx";
-import { Orbs } from "../components/ui/Decor.jsx";
+import { CircuitFloor, OnDarkContext } from "../components/ui/Brand.jsx";
 import { Loading } from "../components/ui/states.jsx";
 import { useAsync } from "../hooks/useAsync.js";
 import { api, withFallback } from "../lib/api.js";
@@ -47,9 +47,11 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       {/* Hero */}
-      <Card className="p-6 bg-invert-900 text-white border-0 relative overflow-hidden">
-        <div className="bg-grid absolute inset-0 opacity-[0.12]" />
-        <Orbs tone="warm" className="opacity-70" />
+      <OnDarkContext.Provider value={true}>
+      <Card className="p-6 !bg-navy-950 text-white border-0 shadow-lift relative overflow-hidden">
+        <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_80%_120%_at_100%_0%,rgba(27,58,107,0.85),transparent_60%)]" />
+        <CircuitFloor focus="80% 60%" />
+        <div aria-hidden className="absolute -right-12 -top-16 h-56 w-56 rounded-full bg-amber-400/15 blur-3xl" />
         <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div>
             <Badge tone="amber"><Star size={13} /> Level {g.level}</Badge>
@@ -65,6 +67,7 @@ export default function Dashboard() {
           </Button>
         </div>
       </Card>
+      </OnDarkContext.Provider>
 
       {/* Stat tiles — all from the learner's real gamification record */}
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">

@@ -88,7 +88,7 @@ export default function PlacementAnalytics() {
             <Kpi icon={CheckCircle2} tone="teal" label="Eligible (CGPA ≥ 6)"
               value={`${pct(node.eligible, node.learners)}%`} foot={`${node.eligible.toLocaleString()} students`} bar={pct(node.eligible, node.learners)} barTone="#0d9488" />
             <Kpi icon={Briefcase} tone="amber" label="Placement-ready"
-              value={`${pct(node.ready, node.learners)}%`} foot={`${node.ready.toLocaleString()} students`} bar={pct(node.ready, node.learners)} barTone="#f59e0b" />
+              value={`${pct(node.ready, node.learners)}%`} foot={`${node.ready.toLocaleString()} students`} bar={pct(node.ready, node.learners)} barTone="#F5B60D" />
             <Kpi icon={TrendingUp} tone="violet" label="Avg readiness" value={`${node.avg_readiness}%`} bar={node.avg_readiness} barTone="#7c3aed" />
           </div>
 

@@ -6,10 +6,10 @@ import { ArrowUp, ArrowDown, Minus, ChevronRight, Sparkles, AlertTriangle } from
 
 /* ---------- signal helpers ---------- */
 export const band = (v) => (v >= 75 ? "good" : v >= 50 ? "warn" : "risk");
-export const BANDHEX = { good: "#0d9488", warn: "#d97706", risk: "#e11d48", neutral: "#64748b", brand: "#4f46e5" };
+export const BANDHEX = { good: "#0d9488", warn: "#C99400", risk: "#e11d48", neutral: "#64748b", brand: "#4E71B5" };
 export const bandHex = (b) => BANDHEX[b] || BANDHEX.neutral;
 export const initials = (n = "") => n.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase() || "–";
-const AV = ["#4f46e5", "#0d9488", "#d97706", "#8b5cf6", "#e11d48", "#0891b2", "#db2777", "#65a30d"];
+const AV = ["#4E71B5", "#0d9488", "#C99400", "#8b5cf6", "#e11d48", "#0891b2", "#db2777", "#65a30d"];
 export const hueFor = (n = "") => { let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) >>> 0; return AV[h % AV.length]; };
 
 /* ---------- Delta ---------- */
@@ -25,7 +25,7 @@ export function Delta({ v = 0, suffix = "%", invertGood = false }) {
 }
 
 /* ---------- Spark ---------- */
-export function Spark({ points = [], color = "#4f46e5", w = 62, h = 20 }) {
+export function Spark({ points = [], color = "#4E71B5", w = 62, h = 20 }) {
   if (!points.length) return null;
   const mn = Math.min(...points), mx = Math.max(...points), rng = mx - mn || 1;
   const P = points.map((p, i) => [(i / (points.length - 1)) * w, h - ((p - mn) / rng) * (h - 3) - 1]);
@@ -94,7 +94,7 @@ export function Ribbon({ stages = [], selected, onSelect }) {
 /* ---------- Attention (action intelligence) ---------- */
 export function Attention({ items = [] }) {
   if (!items.length) return <div className="p-6 text-sm text-slate-400 text-center">Nothing needs attention — the drive is flowing cleanly.</div>;
-  const PRIO = { critical: "#e11d48", high: "#d97706", medium: "#4f46e5" };
+  const PRIO = { critical: "#e11d48", high: "#C99400", medium: "#4E71B5" };
   const TONEBG = { risk: "bg-rose-500/10 text-rose-600", warn: "bg-amber-500/10 text-amber-600", brand: "bg-brand-500/10 text-brand-600", teal: "bg-teal-500/10 text-teal-600" };
   return (
     <div>

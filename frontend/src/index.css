@@ -9,13 +9,24 @@
     color-scheme: light;
     --c-surface: 255 255 255;
     --c-surface-2: 248 250 252;
-    --c-invert-950: 11 27 51;
-    --c-invert-900: 19 41 75;
-    --c-invert-800: 24 47 82;
-    --c-ink-950: 11 27 51;
-    --c-ink-900: 19 41 75;
-    --c-ink-800: 24 47 82;
-    --c-ink-700: 30 58 102;
+    --c-invert-950: 10 22 51;
+    --c-invert-900: 18 41 81;
+    --c-invert-800: 27 58 107;
+    --c-ink-950: 6 13 31;
+    --c-ink-900: 10 22 51;
+    --c-ink-800: 18 41 81;
+    --c-ink-700: 27 58 107;
+    /* Company navy scale (lareitcloudsolutions.com). */
+    --c-brand-50: 238 242 250;
+    --c-brand-100: 214 224 242;
+    --c-brand-200: 174 193 228;
+    --c-brand-300: 126 154 208;
+    --c-brand-400: 78 113 181;
+    --c-brand-500: 27 58 107;
+    --c-brand-600: 18 41 81;
+    --c-brand-700: 15 33 73;
+    --c-brand-800: 10 22 51;
+    --c-brand-900: 6 13 31;
     --c-slate-50: 248 250 252;
     --c-slate-100: 241 245 249;
     --c-slate-200: 226 232 240;
@@ -39,6 +50,17 @@
     --c-ink-900: 232 238 247;
     --c-ink-800: 214 223 238;
     --c-ink-700: 194 206 226;
+    /* Navy lightened so brand text stays readable on dark surfaces. */
+    --c-brand-50: 20 34 64;
+    --c-brand-100: 26 44 80;
+    --c-brand-200: 43 76 147;
+    --c-brand-300: 78 113 181;
+    --c-brand-400: 126 154 208;
+    --c-brand-500: 99 132 199;
+    --c-brand-600: 150 174 220;
+    --c-brand-700: 174 193 228;
+    --c-brand-800: 214 224 242;
+    --c-brand-900: 238 242 250;
     --c-slate-50: 14 24 42;       /* page background */
     --c-slate-100: 22 34 56;      /* subtle panels / hovers */
     --c-slate-200: 34 48 74;      /* borders */
@@ -119,7 +141,7 @@
 .lb-body code { background: #f1f5f9; color: #0f172a; padding: 0.1em 0.35em; border-radius: 4px; font-size: 0.9em; }
 .lb-body .lb-pre { background: #0f172a; color: #e2e8f0; padding: 0.9em 1em; border-radius: 8px; overflow-x: auto; margin: 0.6em 0; }
 .lb-body .lb-pre code { background: transparent; color: inherit; padding: 0; }
-.lb-body a { color: #2563eb; text-decoration: underline; }
+.lb-body a { color: #1B3A6B; text-decoration: underline; }
 .lb-body .lb-quote { border-left: 3px solid #cbd5e1; padding-left: 0.9em; color: #475569; margin: 0.6em 0; }
 .lb-body .lb-hr { border: none; border-top: 1px solid #e2e8f0; margin: 1em 0; }
 .lb-body .lb-img { max-width: 100%; border-radius: 8px; margin: 0.6em 0; }
@@ -142,4 +164,16 @@
 }
 .sidebar-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(203, 213, 225, 0.75); /* brighter on hover */
+}
+
+/* Light company canvas for standalone pages: soft navy glow, gold glint and a
+   faint engineering grid (lareitcloudsolutions.com light sections). */
+.bg-brand-canvas {
+  background-color: rgb(var(--c-slate-50));
+  background-image:
+    radial-gradient(ellipse 70% 45% at 100% 0%, rgb(var(--c-brand-100) / 0.9), transparent 70%),
+    radial-gradient(ellipse 50% 35% at 0% 100%, rgba(245, 182, 13, 0.10), transparent 70%),
+    linear-gradient(rgb(var(--c-brand-500) / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--c-brand-500) / 0.05) 1px, transparent 1px);
+  background-size: auto, auto, 44px 44px, 44px 44px;
 }

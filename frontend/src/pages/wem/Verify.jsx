@@ -13,7 +13,7 @@ export default function Verify() {
   const [q, setQ] = useState(no || "");
   const r = useLoad(() => (no ? wem.get(`/public/verify/${encodeURIComponent(no)}`) : Promise.resolve(null)), [no]);
   return (
-    <div className="min-h-screen bg-slate-50 grid place-items-center px-4">
+    <div className="min-h-screen bg-brand-canvas grid place-items-center px-4">
       <div className="w-full max-w-md">
         <Link to="/" className="font-display font-bold text-brand-600">LARE</Link>
         <Card className="p-6 mt-3">

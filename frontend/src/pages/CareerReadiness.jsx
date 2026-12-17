@@ -81,7 +81,7 @@ function RoleCard({ r }) {
           {r.description && <p className="text-sm text-slate-500 mt-0.5">{r.description}</p>}
         </div>
         <div className="shrink-0">
-          <RadialGauge value={r.match_pct} label="role fit" size={92} color={r.match_pct >= 80 ? "#0D9488" : r.match_pct >= 50 ? "#F59E0B" : "#E11D48"} />
+          <RadialGauge value={r.match_pct} label="role fit" size={92} color={r.match_pct >= 80 ? "#0D9488" : r.match_pct >= 50 ? "#F5B60D" : "#E11D48"} />
         </div>
       </div>
 

@@ -197,7 +197,7 @@ export default function AttendDrive() {
 
 function Shell({ children }) {
   return (
-    <div className="min-h-screen grid place-items-center bg-slate-50 px-4 py-10">
+    <div className="min-h-screen grid place-items-center bg-brand-canvas px-4 py-10">
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center text-center mb-6">
           <Logo size={132} />
@@ -206,7 +206,7 @@ function Shell({ children }) {
         </div>
         {children}
         <p className="mt-6 text-center text-[11px] text-slate-400">
-          A unit of LARE Consulting &amp; Technology Pvt. Ltd.
+          A Lare Consulting and Technologies company
         </p>
       </div>
     </div>

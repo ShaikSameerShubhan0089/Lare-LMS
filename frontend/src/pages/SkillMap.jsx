@@ -91,7 +91,7 @@ export default function SkillMap({ candidateId }) {
         <div className="space-y-6">
           {/* Mastery hero */}
           <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-brand-500/[0.05] via-surface to-teal-500/[0.04] p-6 flex flex-col sm:flex-row items-center gap-6">
-            <RadialGauge value={o.mastery} label="Mastery" color="#2563EB" size={132} />
+            <RadialGauge value={o.mastery} label="Mastery" color="#4E71B5" size={132} />
             <div className="text-center sm:text-left">
               <h2 className="font-display text-xl font-bold text-ink-900">Your skill map</h2>
               <p className="text-sm text-slate-500 mt-1 max-w-md">Overall competence across {topics.length} mapped topics — {o.correct} of {o.attempted} questions correct across {data.exams_taken} tests.</p>
@@ -163,7 +163,7 @@ export default function SkillMap({ candidateId }) {
               <p className="text-xs text-slate-400 mb-2">Mastery across every mapped topic — the bigger the shape, the more well-rounded.</p>
               {topics.length >= 3 ? (
                 <>
-                  <RadarChart data={topics.slice(0, 8).map((t) => ({ label: expandTopic(t.name), value: t.mastery }))} color="#2563EB" />
+                  <RadarChart data={topics.slice(0, 8).map((t) => ({ label: expandTopic(t.name), value: t.mastery }))} color="#4E71B5" />
                   {topics.length > 8 && (
                     <p className="text-[11px] text-slate-400 text-center -mt-1">Top 8 shown · all {topics.length} topics below</p>
                   )}
@@ -397,7 +397,7 @@ function Coach({ learnerId }) {
 }
 
 function GaugeCell({ name, pct, sub, size = 108 }) {
-  const color = pct >= 80 ? "#0D9488" : pct >= 50 ? "#D97706" : "#E11D48";
+  const color = pct >= 80 ? "#0D9488" : pct >= 50 ? "#C99400" : "#E11D48";
   return (
     <div className="text-center">
       <RadialGauge value={pct} color={color} size={size} />

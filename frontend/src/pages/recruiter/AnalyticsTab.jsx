@@ -52,9 +52,9 @@ export default function AnalyticsTab({ id }) {
   const selRate = total ? Math.round(selected / total * 100) : 0;
 
   const funnel = [
-    { label: "Registered", value: total, color: "#3B82F6" },
-    { label: "Attended test", value: w.attended ?? 0, color: "#2563EB" },
-    { label: "Cleared written", value: w.cleared ?? 0, color: "#1D4ED8" },
+    { label: "Registered", value: total, color: "#7E9AD0" },
+    { label: "Attended test", value: w.attended ?? 0, color: "#4E71B5" },
+    { label: "Cleared written", value: w.cleared ?? 0, color: "#1B3A6B" },
     { label: "In rounds", value: inFlight + selected, color: "#0D9488" },
     { label: "Selected", value: selected, color: "#0F766E" },
   ];
@@ -73,7 +73,7 @@ export default function AnalyticsTab({ id }) {
 
   const outcome = [
     { label: "Selected", n: selected, color: "#0D9488" },
-    { label: "In flight", n: inFlight, color: "#F59E0B" },
+    { label: "In flight", n: inFlight, color: "#F5B60D" },
     { label: "Screening", n: screening, color: "#64748b" },
     { label: "Rejected", n: rejected, color: "#E11D48" },
   ].filter((x) => x.n > 0);
@@ -110,9 +110,9 @@ export default function AnalyticsTab({ id }) {
             </div>
           </div>
           <div className="grid grid-cols-3 gap-2 justify-items-center">
-            <div className="text-center"><RadialGauge value={attRate} label="Attendance" color="#2563EB" /></div>
+            <div className="text-center"><RadialGauge value={attRate} label="Attendance" color="#4E71B5" /></div>
             <div className="text-center"><RadialGauge value={w.pass_rate ?? 0} label="Pass rate" color="#0D9488" /></div>
-            <div className="text-center"><RadialGauge value={selRate} label="Selection" color="#F59E0B" /></div>
+            <div className="text-center"><RadialGauge value={selRate} label="Selection" color="#F5B60D" /></div>
           </div>
         </div>
       </div>
@@ -129,7 +129,7 @@ export default function AnalyticsTab({ id }) {
         <Card className="p-6">
           <h3 className="font-display font-semibold text-ink-900 mb-1 flex items-center gap-2"><BarChart3 size={18} className="text-brand-500" /> Score distribution</h3>
           <p className="text-xs text-slate-400 mb-3">Written test · average {w.avg_percentage ?? 0}%</p>
-          {w.attended ? <AreaChart data={dist} color="#2563EB" /> : <p className="text-sm text-slate-400 py-8 text-center">No written-test results yet.</p>}
+          {w.attended ? <AreaChart data={dist} color="#4E71B5" /> : <p className="text-sm text-slate-400 py-8 text-center">No written-test results yet.</p>}
         </Card>
         <Card className="p-6">
           <h3 className="font-display font-semibold text-ink-900 mb-1 flex items-center gap-2"><GitBranch size={18} className="text-teal-500" /> Pipeline occupancy</h3>
