@@ -207,7 +207,11 @@ def seed(db, cfg: AuthConfig) -> None:
         prod = cfg.ENV == "production"
         if not prod and not admin_pw:
             admin_pw = "ChangeMe#123"  # dev-only convenience
-        admin = s.execute(select(User).where(User.email == admin_email)).scalar_one_or_none()
+        # Accounts are unique per (email, product); the seeded admin is the Learn
+        # one. A twin Hire admin (separate_accounts.sql) shares the email.
+        admin = s.execute(
+            select(User).where(User.email == admin_email, User.product == "learn")
+        ).scalar_one_or_none()
         if admin:
             print(f"[seed] super admin already exists: {admin_email}")
         elif prod and len(admin_pw) < 12:
@@ -217,6 +221,7 @@ def seed(db, cfg: AuthConfig) -> None:
             admin = User(
                 id=new_id(),
                 email=admin_email,
+                product="learn",
                 password_hash=hash_password(admin_pw, rounds=cfg.BCRYPT_ROUNDS),
                 full_name="LARE Super Admin",
                 status="active",
