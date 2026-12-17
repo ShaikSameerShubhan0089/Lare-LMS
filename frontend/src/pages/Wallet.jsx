@@ -4,7 +4,7 @@ import {
   Wallet as WalletIcon, ShieldCheck, Copy, Download, RefreshCw, Link2,
   Sparkles, Code2, Compass, Ban,
 } from "lucide-react";
-import { Card, Badge, Button } from "../components/ui/primitives.jsx";
+import { Card, Button } from "../components/ui/primitives.jsx";
 import { PageHeader, Loading } from "../components/ui/states.jsx";
 import { api } from "../lib/api.js";
 import { useAuth } from "../lib/auth.jsx";
@@ -27,7 +27,7 @@ export default function Wallet() {
     } catch { setCred(null); }
     finally { setLoading(false); }
   }
-  useEffect(() => { if (id) load(); /* eslint-disable-next-line */ }, [id]);
+  useEffect(() => { if (id) load(); /* eslint-disable-line react-hooks/exhaustive-deps */ }, [id]);
 
   async function issue() {
     setBusy("issue");

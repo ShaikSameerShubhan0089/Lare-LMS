@@ -3,7 +3,7 @@ import {
   ClipboardCheck, UserCheck, Award, CheckCircle2, GraduationCap,
   Plus, Trash2, ShieldAlert, Shuffle, FilePlus2, Compass,
 } from "lucide-react";
-import { Card, Badge, Button, Field, Input } from "../../components/ui/primitives.jsx";
+import { Card, Button, Field, Input } from "../../components/ui/primitives.jsx";
 import { PageHeader, Loading, DataSource } from "../../components/ui/states.jsx";
 import { useAsync } from "../../hooks/useAsync.js";
 import { api, withFallback } from "../../lib/api.js";

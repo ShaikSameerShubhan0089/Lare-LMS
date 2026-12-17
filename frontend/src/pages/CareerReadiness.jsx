@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Compass, Target, ArrowRight, CheckCircle2, TrendingUp, Brain, Code2,
+  Compass, Target, CheckCircle2, TrendingUp, Brain, Code2,
 } from "lucide-react";
 import { Card, Badge, Button } from "../components/ui/primitives.jsx";
 import { RadialGauge, MasteryBar } from "../components/charts.jsx";

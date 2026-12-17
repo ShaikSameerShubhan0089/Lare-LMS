@@ -47,7 +47,7 @@ export default function RoundsTab({ id }) {
     })();
   }, [id]);
 
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [id, order]);
+  useEffect(() => { load(); /* eslint-disable-line react-hooks/exhaustive-deps */ }, [id, order]);
 
   async function load() {
     setLoading(true);

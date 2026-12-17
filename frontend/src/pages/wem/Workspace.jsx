@@ -143,7 +143,7 @@ function ProjectCard({ d, ev, teamId, reload }) {
                 {!similar.blocked && <Button size="sm" onClick={() => save(true)}>Ours is different, submit anyway</Button>}
               </div>
             )}
-            <p className="text-xs text-slate-400">Projects lock at {fmtDate(ev.rules?.project_lock_at)}.</p>
+            <p className="text-xs text-slate-500">Projects lock at {fmtDate(ev.rules?.project_lock_at)}.</p>
           </div>
         )}
         <Note msg={msg} />
@@ -270,10 +270,10 @@ function DocsCard({ d, teamId, reload }) {
           {d.docs.map((x) => (
             <li key={x.id} className="py-1.5 flex justify-between gap-2">
               <button type="button" className="text-brand-600 text-left" onClick={() => run(async () => { const r = await wem.get(`/teams/${teamId}/docs/${x.id}/download`); window.open(r.url, "_blank", "noopener"); return r; })}>{x.title}</button>
-              <span className="text-slate-400 whitespace-nowrap">{x.kind} {d.is_member && <button type="button" onClick={() => window.confirm("Delete this document?") && run(() => wem.del(`/teams/${teamId}/docs/${x.id}`), { onDone: reload })}><Trash2 size={12} /></button>}</span>
+              <span className="text-slate-500 whitespace-nowrap">{x.kind} {d.is_member && <button type="button" onClick={() => window.confirm("Delete this document?") && run(() => wem.del(`/teams/${teamId}/docs/${x.id}`), { onDone: reload })}><Trash2 size={12} /></button>}</span>
             </li>
           ))}
-          {!d.docs.length && <li className="text-slate-400 py-2">No documents yet.</li>}
+          {!d.docs.length && <li className="text-slate-500 py-2">No documents yet.</li>}
         </ul>
         <Note msg={msg} />
       </Section>
@@ -292,7 +292,7 @@ function CommentsCard({ d, teamId, reload }) {
           <Button size="sm" disabled={busy || !body.trim()} onClick={() => run(() => wem.post(`/teams/${teamId}/comments`, { body }), { onDone: () => { setBody(""); reload(); } })}>Post</Button>
         </div>
         <ul className="space-y-2 text-sm max-h-80 overflow-y-auto">
-          {d.comments.map((c) => <li key={c.id}><b>{c.author}</b> <span className="text-slate-400 text-xs">{fmtDate(c.at)}</span><p className="whitespace-pre-line">{c.body}</p></li>)}
+          {d.comments.map((c) => <li key={c.id}><b>{c.author}</b> <span className="text-slate-500 text-xs">{fmtDate(c.at)}</span><p className="whitespace-pre-line">{c.body}</p></li>)}
         </ul>
         <Note msg={msg} />
       </Section>

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Library, Video, FileText, Presentation, BookOpen, Code2, Link2, Plus, X,
-  ChevronRight, FolderTree,
+  Video, FileText, Presentation, BookOpen, Code2, Link2, Plus, FolderTree,
 } from "lucide-react";
 import { Card, Button, Badge, Field, Input } from "../../components/ui/primitives.jsx";
 import { PageHeader, Loading, EmptyState } from "../../components/ui/states.jsx";

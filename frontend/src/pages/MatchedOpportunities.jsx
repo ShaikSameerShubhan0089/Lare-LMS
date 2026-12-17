@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import {
   Sparkles, Target, CheckCircle2, Building2, MapPin, Clock, Briefcase,
 } from "lucide-react";
-import { Card, Badge, Button } from "../components/ui/primitives.jsx";
+import { Card, Button } from "../components/ui/primitives.jsx";
 import { PageHeader, Loading, EmptyState } from "../components/ui/states.jsx";
 import { api } from "../lib/api.js";
 

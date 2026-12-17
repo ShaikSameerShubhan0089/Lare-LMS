@@ -142,11 +142,11 @@ export function Table({ head, rows, empty = "Nothing here yet" }) {
     <div className="overflow-x-auto rounded-md border border-slate-100">
       <table className="w-full text-sm">
         <thead className="bg-slate-50 text-left text-slate-500">
-          <tr>{head.map((h) => <th key={h} className="px-3 py-2 font-semibold whitespace-nowrap">{h}</th>)}</tr>
+          <tr>{head.map((h, j) => <th key={j} className="px-3 py-2 font-semibold whitespace-nowrap">{h}</th>)}</tr>
         </thead>
         <tbody>
           {rows.length === 0 && (
-            <tr><td colSpan={head.length} className="px-3 py-6 text-center text-slate-400">{empty}</td></tr>
+            <tr><td colSpan={head.length} className="px-3 py-6 text-center text-slate-500">{empty}</td></tr>
           )}
           {rows.map((r, i) => (
             <tr key={i} className="border-t border-slate-100 align-top">

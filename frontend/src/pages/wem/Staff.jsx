@@ -44,7 +44,7 @@ export default function Staff() {
               <Upload size={14} /> Upload CSV
               <input type="file" accept=".csv" className="hidden" onChange={async (e) => { const file = e.target.files[0]; if (!file) return; const r = await run(async () => wem.post(`/colleges/${college}/staff`, { csv_text: await readFile(file, "text"), college_name: collegeName })); if (r) { staff.reload(); alert(show(r)); } }} />
             </label>
-            <span className="text-xs text-slate-400">CSV columns: full_name, college_email, phone, department, designation, is_hod</span>
+            <span className="text-xs text-slate-500">CSV columns: full_name, college_email, phone, department, designation, is_hod</span>
           </div>
           <Note msg={msg} />
         </Section>

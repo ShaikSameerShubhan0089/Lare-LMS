@@ -38,7 +38,7 @@ function StateCard({ ev, reload, admin }) {
       <Section title="Event stage">
         <ol className="flex flex-wrap gap-1 mb-3">
           {STATES.map(([k, l], i) => (
-            <li key={k} className={`px-2.5 py-1 rounded text-xs font-semibold ${i === idx ? "bg-brand-500 text-white" : i < idx ? "bg-teal-500/10 text-teal-700" : "bg-slate-100 text-slate-500"}`}>{l}</li>
+            <li key={k} className={`px-2.5 py-1 rounded text-xs font-semibold ${i === idx ? "bg-brand-500 text-white" : i < idx ? "bg-teal-500/10 text-teal-700" : "bg-slate-100 text-slate-600"}`}>{l}</li>
           ))}
         </ol>
         <p className="text-sm text-slate-500 mb-3">The stage also moves on its own when a configured date passes (team lock, project lock, submission open, deadline).</p>
@@ -139,7 +139,7 @@ function SessionsCard({ ev, admin }) {
             admin && s.status === "planned" ? (
               <span key="a" className="flex gap-2">
                 <button type="button" className="text-amber-700 text-sm" onClick={() => { const reason = window.prompt("Reason for cancelling:"); if (reason) run(() => wem.patch(`/sessions/${s.id}`, { status: "cancelled", reason }), { onDone: list.reload }); }}>Cancel</button>
-                <button type="button" className="text-rose-600" onClick={() => window.confirm("Delete this session?") && run(() => wem.del(`/sessions/${s.id}`), { onDone: list.reload })}><Trash2 size={14} /></button>
+                <button type="button" className="text-rose-600" aria-label="Delete session" onClick={() => window.confirm("Delete this session?") && run(() => wem.del(`/sessions/${s.id}`), { onDone: list.reload })}><Trash2 size={14} /></button>
               </span>
             ) : "",
           ])} />
@@ -151,10 +151,10 @@ function SessionsCard({ ev, admin }) {
               <Field label="Days"><Input type="number" min={1} max={60} value={tpl.days} onChange={(e) => setTpl({ ...tpl, days: Number(e.target.value) })} /></Field>
               {tpl.slots.map((sl, i) => (
                 <div key={i} className="flex gap-2 mt-2">
-                  <Input className="h-9" value={sl.code} onChange={(e) => setTpl({ ...tpl, slots: tpl.slots.map((x, j) => (j === i ? { ...x, code: e.target.value } : x)) })} placeholder="Code" />
-                  <Input className="h-9" type="time" value={sl.start} onChange={(e) => setTpl({ ...tpl, slots: tpl.slots.map((x, j) => (j === i ? { ...x, start: e.target.value } : x)) })} />
-                  <Input className="h-9" type="time" value={sl.end} onChange={(e) => setTpl({ ...tpl, slots: tpl.slots.map((x, j) => (j === i ? { ...x, end: e.target.value } : x)) })} />
-                  <button type="button" onClick={() => setTpl({ ...tpl, slots: tpl.slots.filter((_, j) => j !== i) })}><Trash2 size={14} /></button>
+                  <Input className="h-9" value={sl.code} onChange={(e) => setTpl({ ...tpl, slots: tpl.slots.map((x, j) => (j === i ? { ...x, code: e.target.value } : x)) })} placeholder="Code" aria-label={`Slot ${i + 1} code`} />
+                  <Input className="h-9" type="time" aria-label={`Slot ${i + 1} start`} value={sl.start} onChange={(e) => setTpl({ ...tpl, slots: tpl.slots.map((x, j) => (j === i ? { ...x, start: e.target.value } : x)) })} />
+                  <Input className="h-9" type="time" aria-label={`Slot ${i + 1} end`} value={sl.end} onChange={(e) => setTpl({ ...tpl, slots: tpl.slots.map((x, j) => (j === i ? { ...x, end: e.target.value } : x)) })} />
+                  <button type="button" aria-label={`Remove slot ${i + 1}`} onClick={() => setTpl({ ...tpl, slots: tpl.slots.filter((_, j) => j !== i) })}><Trash2 size={14} /></button>
                 </div>
               ))}
               <Button size="sm" variant="ghost" onClick={() => setTpl({ ...tpl, slots: [...tpl.slots, { code: "", start: "10:00", end: "11:00" }] })}><Plus size={14} /> Slot</Button>
@@ -192,10 +192,10 @@ function RubricCard({ ev, admin }) {
       <Section title={`Marking rubric (total ${total})`}>
         {data.map((c, i) => (
           <div key={c.id || i} className="flex gap-2 mb-2 items-center">
-            <Input className="h-9" disabled={!admin} value={c.name} onChange={(e) => upd(i, "name", e.target.value)} />
-            <Input className="h-9 w-24" disabled={!admin} type="number" value={c.max_marks} onChange={(e) => upd(i, "max_marks", e.target.value)} />
-            <Select className="h-9" disabled={!admin} value={c.scope} onChange={(e) => upd(i, "scope", e.target.value)}><option value="team">Team</option><option value="individual">Individual</option></Select>
-            {admin && <button type="button" onClick={() => setRows(data.filter((_, j) => j !== i))}><Trash2 size={14} /></button>}
+            <Input className="h-9" aria-label="Criterion name" disabled={!admin} value={c.name} onChange={(e) => upd(i, "name", e.target.value)} />
+            <Input className="h-9 w-24" aria-label={`Max marks for ${c.name || "criterion"}`} disabled={!admin} type="number" value={c.max_marks} onChange={(e) => upd(i, "max_marks", e.target.value)} />
+            <Select className="h-9" aria-label={`Scope of ${c.name || "criterion"}`} disabled={!admin} value={c.scope} onChange={(e) => upd(i, "scope", e.target.value)}><option value="team">Team</option><option value="individual">Individual</option></Select>
+            {admin && <button type="button" aria-label={`Remove ${c.name || "criterion"}`} onClick={() => setRows(data.filter((_, j) => j !== i))}><Trash2 size={14} /></button>}
           </div>
         ))}
         {admin && (
@@ -204,7 +204,7 @@ function RubricCard({ ev, admin }) {
             <Button size="sm" disabled={busy || !rows} onClick={() => run(() => wem.put(`/events/${ev.id}/rubric`, { criteria: data.map((x) => ({ key: x.key || null, name: x.name, max_marks: Number(x.max_marks), scope: x.scope })) }), { onDone: () => { setRows(null); r.reload(); }, ok: "Rubric saved" })}>Save rubric</Button>
           </div>
         )}
-        <p className="text-xs text-slate-400 mt-2">The “Quiz” criterion comes from the event quiz and “Team process” from the charter and tracker. The rubric locks once marks exist.</p>
+        <p className="text-xs text-slate-500 mt-2">The “Quiz” criterion comes from the event quiz and “Team process” from the charter and tracker. The rubric locks once marks exist.</p>
         <Note msg={msg} />
       </Section>
     </Card>

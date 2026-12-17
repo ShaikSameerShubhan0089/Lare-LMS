@@ -48,7 +48,7 @@ export default function Lessons() {
       setLibrary(Array.isArray(lib) ? lib : []);
     } finally { setLoading(false); }
   }
-  useEffect(() => { if (id) refresh(); /* eslint-disable-next-line */ }, [id]);
+  useEffect(() => { if (id) refresh(); /* eslint-disable-line react-hooks/exhaustive-deps */ }, [id]);
 
   async function generate(topic, force = false) {
     if (!topic?.trim()) return;

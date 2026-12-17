@@ -30,11 +30,11 @@ export default function Dashboard({ ev, has }) {
                   <span className="w-28 shrink-0">Day {s.day_no} · {s.code}</span>
                   <div className="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden"><div className={`h-full ${pct < x.minimum ? "bg-amber-500" : "bg-teal-500"}`} style={{ width: `${pct}%` }} /></div>
                   <span className="w-24 text-right tabular-nums">{s.present}/{s.of} ({pct}%)</span>
-                  <span className="w-20 text-slate-400">{s.status}</span>
+                  <span className="w-20 text-slate-500">{s.status}</span>
                 </div>
               );
             })}
-            {!x.attendance_by_session.length && <p className="text-sm text-slate-400">No sessions yet.</p>}
+            {!x.attendance_by_session.length && <p className="text-sm text-slate-500">No sessions yet.</p>}
           </div>
         </Section>
       </Card>
@@ -54,7 +54,7 @@ export default function Dashboard({ ev, has }) {
               <List title="Projects returned" items={co.data.teams_returned.map((t) => t.code)} inline />
               <List title="No tracker update today" items={co.data.teams_no_tracker_today.map((t) => t.code)} inline />
               <List title="Not submitted" items={co.data.pending_submissions.map((t) => t.code)} inline />
-              <p>Pending “not listed” requests: <b>{co.data.pending_requests}</b> {has("admin", "event_coordinator") && <Link className="text-brand-600" to={`/wem/events/${ev.id}/manage?tab=roster`}>review</Link>}</p>
+              <p>Pending “not listed” requests: <b>{co.data.pending_requests}</b> {has("admin", "event_coordinator") && <Link className="text-brand-600 underline" to={`/wem/events/${ev.id}/manage?tab=roster`}>review</Link>}</p>
             </div>
             <p className="text-sm text-slate-500 mt-3 inline-flex items-center gap-1"><CalendarCheck size={14} /> Message these groups from Reports & messages → Announcements.</p>
           </Section>
@@ -68,7 +68,7 @@ function List({ title, items, inline }) {
   return (
     <div>
       <p className="font-semibold mb-1">{title}</p>
-      {!items.length ? <p className="text-slate-400">None</p> : inline ? <p>{items.join(", ")}</p> : <ul className="space-y-0.5">{items.map((i) => <li key={i}>{i}</li>)}</ul>}
+      {!items.length ? <p className="text-slate-500">None</p> : inline ? <p>{items.join(", ")}</p> : <ul className="space-y-0.5">{items.map((i) => <li key={i}>{i}</li>)}</ul>}
     </div>
   );
 }

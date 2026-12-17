@@ -126,7 +126,7 @@ export default function Join() {
             <div key={i} className="py-2 border-t border-slate-100 first:border-0">
               <p className="whitespace-pre-line">{a.body}</p>
               {a.body_te && <p className="whitespace-pre-line text-slate-600 mt-1">{a.body_te}</p>}
-              <p className="text-xs text-slate-400 mt-1">{a.by} · {fmtDate(a.at)}</p>
+              <p className="text-xs text-slate-500 mt-1">{a.by} · {fmtDate(a.at)}</p>
             </div>
           ))}
         </Card>

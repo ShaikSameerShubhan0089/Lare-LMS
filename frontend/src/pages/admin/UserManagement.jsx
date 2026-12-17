@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Users, Search, ShieldCheck, Ban, CheckCircle2, Plus, X, Trash2, Building2,
+  Search, ShieldCheck, Ban, CheckCircle2, Plus, X, Trash2, Building2,
 } from "lucide-react";
 import { Card, Button, Badge, Field, Input } from "../../components/ui/primitives.jsx";
 import { PageHeader, Loading, EmptyState } from "../../components/ui/states.jsx";
