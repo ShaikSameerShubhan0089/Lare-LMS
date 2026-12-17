@@ -927,6 +927,7 @@ function Config({ d, id, onChange }) {
   const [stages, setStages] = useState([]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveErr, setSaveErr] = useState("");
 
   useEffect(() => {
     (async () => {
@@ -949,10 +950,12 @@ function Config({ d, id, onChange }) {
   const removeStage = (i) => setStages((s) => s.filter((_, j) => j !== i));
   const move = (i, dir) => setStages((s) => { const j = i + dir; if (j < 0 || j >= s.length) return s; const c = [...s]; [c[i], c[j]] = [c[j], c[i]]; return c; });
   async function savePipeline() {
-    setSaving(true); setSaved(false);
+    setSaving(true); setSaved(false); setSaveErr("");
     const payload = stages.map((s, i) => ({ order: i + 1, type: s.type, label: s.label || s.type, optional: s.optional }));
+    // Only report "Saved" when the server stored it — a silent failure here
+    // left the drive with no rounds, so "Open drive" then refused.
     try { const wf = await api.setWorkflow(id, payload); onChange({ ...d, rounds: wf }); setSaved(true); setTimeout(() => setSaved(false), 2500); }
-    catch { onChange({ ...d, rounds: payload }); } finally { setSaving(false); }
+    catch (e) { setSaveErr(e?.message || "Could not save the pipeline."); } finally { setSaving(false); }
   }
 
   return (
@@ -1008,6 +1011,7 @@ function Config({ d, id, onChange }) {
           <Button variant="secondary" onClick={addStage} className="flex-1"><Plus size={16} /> Add stage</Button>
           <Button onClick={savePipeline} disabled={saving}>{saving ? "Saving…" : "Save pipeline"}</Button>
         </div>
+        {saveErr && <p className="mt-2 text-sm text-rose-600">{saveErr}</p>}
       </Card>
     </div>
   );
