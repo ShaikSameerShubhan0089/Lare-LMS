@@ -7,24 +7,24 @@ import { api, tokens } from "../lib/api.js";
 import { useAuth } from "../lib/auth.jsx";
 
 // Public, no-login entry point. A walk-in student registers for the active drive
-// and receives a Student ID. Both registering and signing back in need a 6-digit
-// code emailed to the student, which proves they own the address. On success we
-// store the issued session so the assessment flow just works.
+// and receives a Student ID — no emailed code. A returning student (same email)
+// must give the phone number they registered with, and signing back in needs
+// Student ID + that phone number. On success we store the issued session so the
+// assessment flow just works.
 export default function AttendDrive() {
   const nav = useNavigate();
   const { reload } = useAuth();
   const [mode, setMode] = useState("register"); // register | resume
   const [form, setForm] = useState({ first_name: "", last_name: "", email: "", phone: "", roll_number: "" });
   const [studentId, setStudentId] = useState("");
-  const [code, setCode] = useState("");
-  const [codeSent, setCodeSent] = useState(null); // null | { to }
+  const [resumePhone, setResumePhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState(null); // { student_id, drive, full_name }
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  function switchMode(m) { setMode(m); setErr(""); setCode(""); setCodeSent(null); }
+  function switchMode(m) { setMode(m); setErr(""); }
 
   async function startSession(res) {
     tokens.set(res);          // { access_token, refresh_token }
@@ -40,13 +40,7 @@ export default function AttendDrive() {
     e.preventDefault();
     setBusy(true); setErr("");
     try {
-      if (!codeSent) {
-        const full = `${form.first_name} ${form.last_name}`.trim();
-        await api.attendSendCode(form.email.trim(), full);
-        setCodeSent({ to: form.email.trim() });
-      } else {
-        await startSession(await api.attendDrive({ ...form, code: code.trim() }));
-      }
+      await startSession(await api.attendDrive({ ...form, email: form.email.trim() }));
     } catch (e2) {
       setErr(errText(e2, "Could not register — check your details."));
     } finally { setBusy(false); }
@@ -56,30 +50,11 @@ export default function AttendDrive() {
     e.preventDefault();
     setBusy(true); setErr("");
     try {
-      if (!codeSent) {
-        const r = await api.attendResumeSendCode(studentId.trim());
-        setCodeSent({ to: r?.email_hint || "your registered email" });
-      } else {
-        await startSession(await api.attendResume(studentId.trim(), code.trim()));
-      }
+      await startSession(await api.attendResume(studentId.trim(), resumePhone.trim()));
     } catch (e2) {
-      setErr(errText(e2, "That code is wrong or has expired."));
+      setErr(errText(e2, "Student ID and phone number don't match our records."));
     } finally { setBusy(false); }
   }
-
-  const codeField = codeSent && (
-    <Field label="6-digit code">
-      <Input inputMode="numeric" autoComplete="one-time-code" value={code}
-        onChange={(e) => setCode(e.target.value)} placeholder="123456" required autoFocus />
-      <p className="mt-1 text-xs text-slate-400">
-        We emailed a code to {codeSent.to}. It expires in 10 minutes.{" "}
-        <button type="button" className="text-brand-600 hover:underline"
-          onClick={() => { setCodeSent(null); setCode(""); }}>
-          Change details or resend
-        </button>
-      </p>
-    </Field>
-  );
 
   // ---- success screen ----
   if (done) {
@@ -107,7 +82,7 @@ export default function AttendDrive() {
               </button>
             </div>
             <p className="mt-2 text-xs text-slate-500">
-              Save this ID — to sign back in, enter it and the code we email you.
+              Save this ID — to sign back in, enter it with your phone number.
             </p>
           </div>
 
@@ -129,7 +104,7 @@ export default function AttendDrive() {
           </span>
           <div>
             <h1 className="font-display text-xl font-bold text-ink-900">Attend Drive</h1>
-            <p className="text-sm text-slate-500">Register for the recruitment drive — we will email you a sign-in code.</p>
+            <p className="text-sm text-slate-500">Register for the recruitment drive and get your Student ID.</p>
           </div>
         </div>
 
@@ -156,7 +131,10 @@ export default function AttendDrive() {
               <Field label="First name"><Input value={form.first_name} onChange={set("first_name")} required /></Field>
               <Field label="Last name"><Input value={form.last_name} onChange={set("last_name")} required /></Field>
             </div>
-            <Field label="Email"><Input type="email" value={form.email} onChange={set("email")} required disabled={!!codeSent} /></Field>
+            <Field label="Email">
+              <Input type="email" value={form.email} onChange={set("email")} required />
+              <p className="mt-1 text-xs text-slate-400">Check it carefully — if you are shortlisted, we email you here.</p>
+            </Field>
             <Field label="Phone number">
               <Input type="tel" inputMode="numeric" value={form.phone} onChange={set("phone")}
                 placeholder="10-digit mobile number" required />
@@ -165,24 +143,22 @@ export default function AttendDrive() {
               <Input value={form.roll_number} onChange={set("roll_number")} placeholder="e.g. 21CS045" required />
               <p className="mt-1 text-xs text-slate-400">Letters and digits only — no spaces or symbols.</p>
             </Field>
-            {codeField}
             <Button type="submit" className="w-full" size="lg" disabled={busy}>
-              {busy ? "Please wait…"
-                : codeSent ? <>Verify &amp; get Student ID <ArrowRight size={18} /></>
-                : <>Email me a code <ArrowRight size={18} /></>}
+              {busy ? "Please wait…" : <>Register &amp; get Student ID <ArrowRight size={18} /></>}
             </Button>
           </form>
         ) : (
           <form onSubmit={resume} className="mt-5 space-y-3">
             <Field label="Student ID">
               <Input value={studentId} onChange={(e) => setStudentId(e.target.value)}
-                placeholder="LARE-2026-AB3K7Q" required disabled={!!codeSent} />
+                placeholder="LARE-2026-AB3K7Q" required />
             </Field>
-            {codeField}
+            <Field label="Phone number">
+              <Input type="tel" inputMode="numeric" value={resumePhone} onChange={(e) => setResumePhone(e.target.value)}
+                placeholder="The number you registered with" required />
+            </Field>
             <Button type="submit" className="w-full" size="lg" disabled={busy}>
-              {busy ? "Please wait…"
-                : codeSent ? <>Sign in <ArrowRight size={18} /></>
-                : <>Email me a code <ArrowRight size={18} /></>}
+              {busy ? "Please wait…" : <>Continue <ArrowRight size={18} /></>}
             </Button>
           </form>
         )}

@@ -405,13 +405,11 @@ export const api = {
   // Public "Attend Drive" registration (no login). Returns { student_id, drive,
   // access_token, refresh_token, ... }.
   // Both flows are two-step: request a 6-digit code by email, then submit it.
-  attendSendCode: (email, full_name) =>
-    request("/drive/v1/attend/code", { method: "POST", auth: false, body: { email, full_name } }),
+  // Walk-in drive registration — no emailed code. Returning students prove it's
+  // them with the phone number they registered with.
   attendDrive: (body) => request("/drive/v1/attend", { method: "POST", auth: false, body }),
-  attendResumeSendCode: (student_id) =>
-    request("/drive/v1/attend/resume/code", { method: "POST", auth: false, body: { student_id } }),
-  attendResume: (student_id, code) =>
-    request("/drive/v1/attend/resume", { method: "POST", auth: false, body: { student_id, code } }),
+  attendResume: (student_id, phone) =>
+    request("/drive/v1/attend/resume", { method: "POST", auth: false, body: { student_id, phone } }),
   apply: (drive_id, drive_role_id) =>
     request("/drive/v1/candidate/apply", { method: "POST", body: { drive_id, drive_role_id } }),
   myApplications: () => request("/drive/v1/candidate/applications"),

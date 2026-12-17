@@ -108,35 +108,37 @@ def _require_service_token() -> None:
         raise Unauthorized("invalid internal token") from e
 
 
-@bp.post("/internal/drive-otp")
-def drive_otp():
-    # Step 1 of passwordless Drive sign-in: email the candidate a 6-digit code.
+def _require_drive_candidate_service() -> None:
+    # Walk-in drive sign-in endpoints: only the drive candidate service, which
+    # has checked the Student ID / phone number, may ask.
     _require_service_token()
+    claims = verify_service_token(request.headers.get("X-Internal-Token", ""))
+    if claims.get("svc") not in ("drive-candidate", "candidate"):
+        raise Unauthorized("not allowed for this service")
+
+
+@bp.post("/internal/drive-register")
+def drive_register():
+    # Walk-in registration without an emailed code (new email only).
+    _require_drive_candidate_service()
     body = request.get_json(silent=True) or {}
     email = (body.get("email") or "").strip()
     if not email:
         raise BadRequest("email required", code="email_required")
     with _db().session() as s:
-        code = _svc().issue_drive_otp(s, email, body.get("full_name"))
-    if code:
-        _deliver("otp", email, code)
-    resp = {"sent": True}  # uniform: never reveals whether the email is a staff account
-    if code and current_app.config["LARE"].DEBUG:
-        resp["dev_code"] = code
-    return ok(resp)
+        return ok(_svc().drive_register(s, email, body.get("full_name")))
 
 
-@bp.post("/internal/drive-token")
-def drive_token():
-    # Step 2: exchange the emailed code for platform tokens.
-    _require_service_token()
+@bp.post("/internal/drive-session")
+def drive_session():
+    # Session for a walk-in the candidate service has verified (Student ID/phone).
+    _require_drive_candidate_service()
     body = request.get_json(silent=True) or {}
-    email = (body.get("email") or "").strip()
-    code = (body.get("code") or "").strip()
-    if not email or not code:
-        raise BadRequest("email and code required", code="code_required")
+    user_id = (body.get("user_id") or "").strip()
+    if not user_id:
+        raise BadRequest("user_id required", code="user_id_required")
     with _db().session() as s:
-        return ok(_svc().mint_drive_token(s, email, body.get("full_name"), code))
+        return ok(_svc().drive_session(s, user_id))
 
 
 @bp.post("/internal/student-session")

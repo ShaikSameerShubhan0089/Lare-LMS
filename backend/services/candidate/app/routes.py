@@ -11,7 +11,7 @@ from lare_common.service_client import ServiceClient
 from lare_common.file_client import FileClient
 
 from .schemas import (
-    ApplyIn, AttendCodeIn, AttendIn, EducationIn, ProfileIn, ProjectIn, ResumeCodeIn, ResumeIn,
+    ApplyIn, AttendIn, EducationIn, ProfileIn, ProjectIn, ResumeIn,
     ResumeAttendIn,
 )
 from .service import CandidateService
@@ -180,21 +180,6 @@ def resolve_candidates():
         return ok(_svc().resolve(s, ids))
 
 
-@bp.post("/drive/v1/attend/code")
-def attend_code():
-    # Public: email a 6-digit code to the address being registered.
-    data = _parse(AttendCodeIn, request.get_json(silent=True))
-    return ok(_svc().send_attend_code(data.email.strip().lower(), data.full_name))
-
-
-@bp.post("/drive/v1/attend/resume/code")
-def attend_resume_code():
-    # Public: email a 6-digit code to the address on this Student ID.
-    data = _parse(ResumeCodeIn, request.get_json(silent=True))
-    with _db().session() as s:
-        return ok(_svc().send_resume_code(s, data.student_id))
-
-
 @bp.post("/drive/v1/attend")
 def attend():
     # Public (no login): a walk-in student registers for the active drive, gets a
@@ -212,10 +197,10 @@ def attend():
 
 @bp.post("/drive/v1/attend/resume")
 def attend_resume():
-    # Public (no login): Student ID + emailed code -> a fresh session.
+    # Public (no login): Student ID + registered phone number -> a fresh session.
     data = _parse(ResumeAttendIn, request.get_json(silent=True))
     with _db().session() as s:
-        return ok(_svc().resume(s, data.student_id, data.code))
+        return ok(_svc().resume(s, data.student_id, data.phone))
 
 
 @bp.post("/drive/v1/candidate/apply")
