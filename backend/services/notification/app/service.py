@@ -45,7 +45,7 @@ SIGNATURE = (
     "LARE Consulting & Technology Pvt.ltd\n"
     "shaik.sameer@lareitcloudsolutions.com\n"
     "+91 9652879470\n"
-    "lareitcloudsolutions.com"
+    "https://lareitcloudsolutions.com/"
 )
 
 # Security emails the Auth service relies on. Without these rows, /notify/v1/send
