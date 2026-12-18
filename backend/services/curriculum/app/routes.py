@@ -190,3 +190,101 @@ def map_item(oid):
 def objective_items(oid):
     with _db().session() as s:
         return ok(_svc().objective_items(s, oid))
+
+
+# ---------------------------------------------------------------- university syllabus & exam prep
+from . import syllabus as _syl  # noqa: E402
+from .schemas import (  # noqa: E402
+    ExamQuestionsIn, PrepMarkIn, SyllabusIn, UnitIn, UnitPatchIn,
+)
+
+
+@bp.post("/lms/v1/syllabi")
+@require_roles(*_syl.EDITORS)
+def syllabus_create():
+    data = _parse(SyllabusIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_syl.detail(s, current_identity(), _syl.create(s, current_identity(), data).id))
+
+
+@bp.get("/lms/v1/syllabi")
+@require_roles(*_syl.VIEWERS, "student")
+def syllabus_list():
+    ident = current_identity()
+    with _db().session() as s:
+        if ident.has_role(*_syl.VIEWERS):
+            return ok(_syl.list_for_staff(s, ident))
+        return ok(_syl.list_for_student(s, ident, request.args.get("all") == "1"))
+
+
+@bp.get("/lms/v1/syllabi/lessons")
+@require_roles(*_syl.EDITORS)
+def syllabus_lesson_search():
+    with _db().session() as s:
+        return ok(_syl.search_lessons(s, request.args.get("q", "")[:100]))
+
+
+@bp.get("/lms/v1/syllabi/<sid>")
+@require_roles(*_syl.VIEWERS, "student")
+def syllabus_detail(sid):
+    with _db().session() as s:
+        return ok(_syl.detail(s, current_identity(), sid))
+
+
+@bp.delete("/lms/v1/syllabi/<sid>")
+@require_roles(*_syl.EDITORS)
+def syllabus_delete(sid):
+    with _db().session() as s:
+        _syl.delete_syllabus(s, current_identity(), sid)
+        return ok({"deleted": sid})
+
+
+@bp.post("/lms/v1/syllabi/<sid>/units")
+@require_roles(*_syl.EDITORS)
+def syllabus_add_unit(sid):
+    data = _parse(UnitIn, request.get_json(silent=True))
+    with _db().session() as s:
+        _syl.add_unit(s, current_identity(), sid, data)
+        return created(_syl.detail(s, current_identity(), sid))
+
+
+@bp.patch("/lms/v1/syllabi/units/<uid>")
+@require_roles(*_syl.EDITORS)
+def syllabus_patch_unit(uid):
+    data = _parse(UnitPatchIn, request.get_json(silent=True))
+    with _db().session() as s:
+        u = _syl.patch_unit(s, current_identity(), uid, data)
+        return ok(_syl.detail(s, current_identity(), u.syllabus_id))
+
+
+@bp.delete("/lms/v1/syllabi/units/<uid>")
+@require_roles(*_syl.EDITORS)
+def syllabus_delete_unit(uid):
+    with _db().session() as s:
+        _syl.delete_unit(s, current_identity(), uid)
+        return ok({"deleted": uid})
+
+
+@bp.post("/lms/v1/syllabi/<sid>/questions")
+@require_roles(*_syl.EDITORS)
+def syllabus_add_questions(sid):
+    data = _parse(ExamQuestionsIn, request.get_json(silent=True))
+    with _db().session() as s:
+        made = _syl.add_questions(s, current_identity(), sid, data)
+        return created({"added": len(made)})
+
+
+@bp.delete("/lms/v1/syllabi/questions/<qid>")
+@require_roles(*_syl.EDITORS)
+def syllabus_delete_question(qid):
+    with _db().session() as s:
+        _syl.delete_question(s, current_identity(), qid)
+        return ok({"deleted": qid})
+
+
+@bp.post("/lms/v1/exam-prep/questions/<qid>/mark")
+@require_roles("student")
+def exam_prep_mark(qid):
+    data = _parse(PrepMarkIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_syl.mark(s, current_identity(), qid, data))

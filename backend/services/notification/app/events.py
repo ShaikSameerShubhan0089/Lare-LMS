@@ -21,6 +21,8 @@ TEMPLATES = {
     "interview.decided":  ("Interview update", "Your interview decision is in: {decision}."),
     "exam.submitted":     ("Exam submitted", "Your exam has been submitted successfully."),
     "candidate.registered": ("Drive registration confirmed", "You've registered for {drive_title}. All the best!"),
+    "assignment.graded":  ("Assignment graded", "Your {kind} \"{title}\" has been graded: {marks}/{max_marks}."),
+    "assignment.returned": ("Assignment returned for rework", "Your {kind} \"{title}\" was returned. Read the feedback and submit again."),
 }
 
 

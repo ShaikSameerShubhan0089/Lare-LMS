@@ -6,8 +6,10 @@ import { ChevronDown, ChevronRight, Crown } from "lucide-react";
 import { wem } from "../../../lib/api.js";
 import { Badge, Button, Card } from "../../../components/ui/primitives.jsx";
 import { Loading } from "../../../components/ui/states.jsx";
-import { Note, Section, Select, Table, useAction, useLoad } from "../kit.jsx";
+import { Note, Section, Select, Table, Tabs, useAction, useLoad } from "../kit.jsx";
 import Workspace from "../Workspace.jsx";
+import SprintBoard from "../SprintBoard.jsx";
+import ProjectDocs from "../ProjectDocs.jsx";
 
 export default function TeamsBoard({ ev, has }) {
   const teams = useLoad(() => wem.get(`/events/${ev.id}/teams`), [ev.id]);
@@ -55,7 +57,7 @@ export default function TeamsBoard({ ev, has }) {
               {open === t.id && (
                 <div className="mt-3 pl-5 space-y-4">
                   <Members t={t} teams={list} admin={admin} reload={teams.reload} run={run} busy={busy} reason={reason} />
-                  <Workspace teamId={t.id} ev={ev} />
+                  <TeamDetail t={t} ev={ev} />
                 </div>
               )}
             </div>
@@ -145,5 +147,18 @@ function ProjectsBoard({ ev }) {
         {d.not_submitted.length > 0 && <p className="text-sm text-slate-500">No project yet: {d.not_submitted.map((t) => t.team_code).join(", ")}</p>}
       </Section>
     </Card>
+  );
+}
+
+// Staff view of one team: its workspace, sprint board and report documents.
+function TeamDetail({ t, ev }) {
+  const [sub, setSub] = useState("workspace");
+  return (
+    <div>
+      <Tabs tabs={[["workspace", "Workspace"], ["board", "Sprint board"], ["reports", "Documents"]]} value={sub} onChange={setSub} />
+      {sub === "workspace" && <Workspace teamId={t.id} ev={ev} />}
+      {sub === "board" && <SprintBoard teamId={t.id} eventId={ev.id} />}
+      {sub === "reports" && <ProjectDocs teamId={t.id} />}
+    </div>
   );
 }

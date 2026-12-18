@@ -48,3 +48,49 @@ class MapCohortIn(BaseModel):
 class MapItemIn(BaseModel):
     item_type: str = Field(pattern="^(content|assessment)$")
     item_id: str
+
+
+# ---------------------------------------------------------------- university syllabus
+class UnitIn(BaseModel):
+    unit_no: int = Field(ge=1, le=20)
+    title: str = Field(min_length=1, max_length=255)
+    topics: list[str] = Field(default_factory=list, max_length=60)
+    hours: int | None = Field(default=None, ge=0, le=200)
+
+
+class SyllabusIn(BaseModel):
+    university: str = Field(min_length=2, max_length=128)
+    regulation: str | None = Field(default=None, max_length=32)
+    program: str | None = Field(default=None, max_length=64)
+    semester: int = Field(ge=1, le=12)
+    subject_code: str | None = Field(default=None, max_length=32)
+    subject_name: str = Field(min_length=2, max_length=255)
+    credits: float | None = Field(default=None, ge=0, le=30)
+    college_id: str | None = None
+    branch_id: str | None = None
+    units: list[UnitIn] = Field(default_factory=list, max_length=20)
+
+
+class UnitPatchIn(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    topics: list[str] | None = Field(default=None, max_length=60)
+    hours: int | None = Field(default=None, ge=0, le=200)
+    lesson_ids: list[str] | None = Field(default=None, max_length=50)
+    covered: bool | None = None
+
+
+class ExamQuestionIn(BaseModel):
+    unit_id: str | None = None
+    kind: str = Field(default="important", pattern="^(important|previous)$")
+    question: str = Field(min_length=3, max_length=4000)
+    marks: float | None = Field(default=None, ge=0, le=100)
+    exam_session: str | None = Field(default=None, max_length=32)
+    answer_hint: str | None = Field(default=None, max_length=4000)
+
+
+class ExamQuestionsIn(BaseModel):
+    questions: list[ExamQuestionIn] = Field(min_length=1, max_length=200)
+
+
+class PrepMarkIn(BaseModel):
+    status: str = Field(pattern="^(practised|confident|none)$")

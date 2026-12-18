@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   BookOpen,
   Trophy,
+  Swords,
   Briefcase,
   BarChart3,
   Code2,
@@ -34,6 +35,12 @@ import {
   Moon,
   CalendarDays,
   MessagesSquare,
+  ClipboardCheck,
+  Calculator,
+  NotebookPen,
+  Mic,
+  Building,
+  Rocket,
 } from "lucide-react";
 import { BrandTile } from "../ui/Brand.jsx";
 import { Badge } from "../ui/primitives.jsx";
@@ -47,6 +54,7 @@ const ANALYTICS_ROLES = ["super_admin", "company_admin", "college_admin",
   "principal", "dean", "hod", "tpo", "faculty", "trainer"];
 const CONTENT_AUTHOR_ROLES = ["super_admin", "company_admin", "college_admin", "trainer", "faculty", "hod"];
 const STUDENT = ["student"];
+const PLACEMENT_STAFF = ["super_admin", "company_admin", "college_admin", "tpo", "trainer", "faculty", "hod"];
 
 // Two standalone apps on one platform. Each product owns its own nav; they never
 // appear together. Every item declares which roles may see it — students see only
@@ -68,11 +76,19 @@ export const PRODUCTS = {
       { to: "/lms/roadmap", icon: GraduationCap, label: "My Roadmap", roles: STUDENT },
       { to: "/lms/learning", icon: BookOpen, label: "My Learning", roles: STUDENT },
       { to: "/lms/assessments", icon: ClipboardList, label: "Assessments", roles: STUDENT },
+      { to: "/lms/assignments", icon: ClipboardCheck, label: "Assignments", roles: STUDENT },
+      { to: "/lms/exam-prep", icon: NotebookPen, label: "Exam Prep", roles: STUDENT },
       { to: "/lms/practice", icon: Code2, label: "Coding Practice", roles: STUDENT },
+      { to: "/lms/contests", icon: Swords, label: "Contests", roles: STUDENT },
       { to: "/lms/drill", icon: Gauge, label: "Adaptive Drill", roles: STUDENT },
+      { to: "/lms/aptitude", icon: Calculator, label: "Aptitude Ladder", roles: STUDENT },
       { to: "/lms/worlds", icon: Boxes, label: "Practice Worlds", roles: STUDENT },
       { to: "/lms/skill-map", icon: Brain, label: "My Skill Map", roles: STUDENT },
       { to: "/lms/careers", icon: Compass, label: "Career Readiness", roles: STUDENT },
+      { to: "/lms/resume", icon: FileStack, label: "Resume Builder", roles: STUDENT },
+      { to: "/lms/readiness", icon: Rocket, label: "Placement Readiness", roles: STUDENT },
+      { to: "/lms/interview-prep", icon: Mic, label: "Interview Prep", roles: STUDENT },
+      { to: "/lms/company-prep", icon: Building, label: "Company Prep", roles: STUDENT },
       { to: "/lms/keep-sharp", icon: Repeat, label: "Keep Sharp", roles: STUDENT },
       { to: "/lms/mesh", icon: Users, label: "Peer Mesh", roles: STUDENT },
       { to: "/lms/achievements", icon: Trophy, label: "Achievements", roles: STUDENT },
@@ -94,12 +110,17 @@ export const PRODUCTS = {
         items: [
           { to: "/lms/institution-analytics", icon: BarChart3, label: "Institution Analytics", roles: ANALYTICS_ROLES },
           { to: "/lms/placement", icon: Briefcase, label: "Placement Readiness", roles: ANALYTICS_ROLES },
+          { to: "/lms/placement-prep", icon: Rocket, label: "Placement Prep", roles: PLACEMENT_STAFF },
+          { to: "/lms/aptitude", icon: Calculator, label: "Aptitude Ladder", roles: ANALYTICS_ROLES },
           { to: "/lms/admin", icon: Building2, label: "Institution", roles: STAFF_ROLES },
           { to: "/lms/users", icon: Users, label: "User Management", roles: PLATFORM_ADMIN },
           { to: "/lms/roles", icon: ShieldCheck, label: "Roles & Permissions", roles: PLATFORM_ADMIN },
           { to: "/lms/audit", icon: ScrollText, label: "Audit Trail", roles: PLATFORM_ADMIN },
           { to: "/lms/access-codes", icon: KeyRound, label: "Access IDs", roles: STAFF_ROLES },
           { to: "/lms/course-builder", icon: Library, label: "Course Builder", roles: CONTENT_AUTHOR_ROLES },
+          { to: "/lms/assignment-studio", icon: ClipboardCheck, label: "Assignments", roles: CONTENT_AUTHOR_ROLES },
+          { to: "/lms/contest-studio", icon: Swords, label: "Contest Studio", roles: CONTENT_AUTHOR_ROLES },
+          { to: "/lms/syllabus-studio", icon: NotebookPen, label: "Syllabus & Exam Prep", roles: CONTENT_AUTHOR_ROLES },
           { to: "/lms/trainer", icon: GraduationCap, label: "Trainer Console", roles: STAFF_ROLES },
         ],
       },

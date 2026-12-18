@@ -6,13 +6,14 @@ from flask import request
 from lare_common.errors import BadRequest
 from lare_common.responses import created, ok
 
-from .. import projects, teams, workspace
+from .. import project_docs, projects, sprints, teams, workspace
 from ..models import Project, Team, TeamInvite
 from ..schemas import (
-    CharterIn, CommentIn, DocIn, InviteIn, JoinIn, MemberRoleIn, ProjectIn, ReopenIn, ReviewIn,
-    SubmissionIn, TeamIn, TeamMoveIn, TrackerIn, TransferIn,
+    CharterIn, CommentIn, DocIn, GithubUserIn, InviteIn, JoinIn, MemberRoleIn, ProjectIn, ReopenIn,
+    ReportCommentIn, ReportGuideIn, ReportReviewIn, ReportSaveIn, ReviewIn, SprintIn, SprintPatchIn, SubmissionIn, TaskIn, TaskPatchIn, TeamIn, TeamMoveIn, TrackerIn,
+    TransferIn,
 )
-from ._common import P, body, bp, ctx, ctx_for, parse, session
+from ._common import P, body, bp, ctx, ctx_for, file_response, parse, session
 
 
 def _team_ctx(s, tid):
@@ -282,3 +283,155 @@ def reopen(tid):
 def submissions_board(eid):
     with session() as s:
         return ok(workspace.submissions_board(s, ctx(s, eid)))
+
+
+# ---------------------------------------------------------------- sprint board & GitHub activity
+@bp.get(P + "/teams/<tid>/board")
+def sprint_board(tid):
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return ok(sprints.board(s, c, tid))
+
+
+@bp.post(P + "/teams/<tid>/sprints")
+def create_sprint(tid):
+    data = parse(SprintIn)
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return created(sprints.create_sprint(s, c, tid, data))
+
+
+@bp.patch(P + "/teams/<tid>/sprints/<sid>")
+def patch_sprint(tid, sid):
+    data = parse(SprintPatchIn)
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return ok(sprints.patch_sprint(s, c, tid, sid, data))
+
+
+@bp.delete(P + "/teams/<tid>/sprints/<sid>")
+def delete_sprint(tid, sid):
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return ok(sprints.delete_sprint(s, c, tid, sid))
+
+
+@bp.post(P + "/teams/<tid>/tasks")
+def create_task(tid):
+    data = parse(TaskIn)
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return created(sprints.create_task(s, c, tid, data))
+
+
+@bp.patch(P + "/teams/<tid>/tasks/<task_id>")
+def patch_task(tid, task_id):
+    data = parse(TaskPatchIn)
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return ok(sprints.patch_task(s, c, tid, task_id, data))
+
+
+@bp.delete(P + "/teams/<tid>/tasks/<task_id>")
+def delete_task(tid, task_id):
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return ok(sprints.delete_task(s, c, tid, task_id))
+
+
+@bp.get(P + "/teams/<tid>/github-activity")
+def github_activity(tid):
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return ok(sprints.github_activity(s, c, tid, refresh=request.args.get("refresh") == "1"))
+
+
+@bp.put(P + "/events/<eid>/me/github")
+def set_github_username(eid):
+    data = parse(GithubUserIn)
+    with session() as s:
+        return ok(sprints.set_github_username(s, ctx(s, eid), data.username))
+
+
+# ---------------------------------------------------------------- project report documents
+@bp.get(P + "/teams/<tid>/reports")
+def report_catalog(tid):
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return ok(project_docs.catalog(s, c, tid))
+
+
+@bp.get(P + "/teams/<tid>/reports/<kind>")
+def report_get(tid, kind):
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return ok(project_docs.get(s, c, tid, kind))
+
+
+@bp.put(P + "/teams/<tid>/reports/<kind>")
+def report_save(tid, kind):
+    data = parse(ReportSaveIn)
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return ok(project_docs.save(s, c, tid, kind, data))
+
+
+@bp.post(P + "/teams/<tid>/reports/<kind>/submit")
+def report_submit(tid, kind):
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return ok(project_docs.submit(s, c, tid, kind))
+
+
+@bp.post(P + "/teams/<tid>/reports/<kind>/review")
+def report_review(tid, kind):
+    data = parse(ReportReviewIn)
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return ok(project_docs.review(s, c, tid, kind, data))
+
+
+@bp.post(P + "/teams/<tid>/reports/<kind>/comments")
+def report_comment(tid, kind):
+    data = parse(ReportCommentIn)
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return created(project_docs.add_comment(s, c, tid, kind, data))
+
+
+@bp.post(P + "/teams/<tid>/reports/<kind>/comments/<cid>/resolve")
+def report_comment_resolve(tid, kind, cid):
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return ok(project_docs.resolve_comment(s, c, tid, kind, cid, body().get("resolved", True) is not False))
+
+
+@bp.get(P + "/teams/<tid>/reports/<kind>/versions/<int:n>")
+def report_version(tid, kind, n):
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return ok(project_docs.version(s, c, tid, kind, n))
+
+
+@bp.post(P + "/teams/<tid>/reports/<kind>/guide")
+def report_guide(tid, kind):
+    data = parse(ReportGuideIn)
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        return ok(project_docs.guide(s, c, tid, kind, data.section_key))
+
+
+@bp.get(P + "/teams/<tid>/reports/<kind>/export")
+def report_export(tid, kind):
+    fmt = request.args.get("format", "docx")
+    if fmt not in ("docx", "pdf"):
+        raise BadRequest("Format must be docx or pdf", code="BAD_FORMAT")
+    n = request.args.get("version", type=int)
+    with session() as s:
+        c, _ = _team_ctx(s, tid)
+        if fmt == "pdf":
+            data, name = project_docs.export_pdf(s, c, tid, kind, n)
+            return file_response(data, name, "application/pdf")
+        data, name = project_docs.export_docx(s, c, tid, kind, n)
+        return file_response(data, name,
+                             "application/vnd.openxmlformats-officedocument.wordprocessingml.document")

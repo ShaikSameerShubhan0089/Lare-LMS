@@ -532,6 +532,95 @@ export const api = {
   // raw PUT of bytes to the pre-signed token URL
   uploadBytes: (token, bytes, mime) =>
     fetch(`/api/files/v1/upload/${token}`, { method: "PUT", headers: { "Content-Type": mime }, body: bytes }),
+  fileDownloadUrl: (fileId) => request(`/files/v1/${fileId}/download-url`),
+
+  // ---- Aptitude ladder ----
+  aptitudeLadder: () => request("/lms/v1/aptitude"),
+  aptitudeStart: (key, level) => request(`/lms/v1/aptitude/topics/${key}/start`, { method: "POST", body: { level } }),
+  aptitudeAnswer: (drillId, item_id, option, elapsed_ms) =>
+    request(`/lms/v1/aptitude/drills/${drillId}/answer`, { method: "POST", body: { item_id, option, elapsed_ms } }),
+  aptitudeSummary: () => request("/lms/v1/aptitude/summary"),
+
+  // ---- University syllabus & exam prep ----
+  syllabi: (all = false) => request(`/lms/v1/syllabi${all ? "?all=1" : ""}`),
+  syllabus: (id) => request(`/lms/v1/syllabi/${id}`),
+  createSyllabus: (body) => request("/lms/v1/syllabi", { method: "POST", body }),
+  deleteSyllabus: (id) => request(`/lms/v1/syllabi/${id}`, { method: "DELETE" }),
+  addSyllabusUnit: (id, body) => request(`/lms/v1/syllabi/${id}/units`, { method: "POST", body }),
+  patchSyllabusUnit: (uid, body) => request(`/lms/v1/syllabi/units/${uid}`, { method: "PATCH", body }),
+  deleteSyllabusUnit: (uid) => request(`/lms/v1/syllabi/units/${uid}`, { method: "DELETE" }),
+  addExamQuestions: (id, questions) => request(`/lms/v1/syllabi/${id}/questions`, { method: "POST", body: { questions } }),
+  deleteExamQuestion: (qid) => request(`/lms/v1/syllabi/questions/${qid}`, { method: "DELETE" }),
+  searchLessons: (q) => request(`/lms/v1/syllabi/lessons?q=${encodeURIComponent(q || "")}`),
+  markExamQuestion: (qid, status) => request(`/lms/v1/exam-prep/questions/${qid}/mark`, { method: "POST", body: { status } }),
+
+  // ---- Resume builder ----
+  myResume: () => request("/lms/v1/learners/me/resume"),
+  saveResume: (body) => request("/lms/v1/learners/me/resume", { method: "PUT", body }),
+  addResumeProject: (body) => request("/lms/v1/learners/me/resume/projects", { method: "POST", body }),
+  deleteResumeProject: (id) => request(`/lms/v1/learners/me/resume/projects/${id}`, { method: "DELETE" }),
+
+  // ---- Placement prep (readiness, mock interviews, comm lab, packs, GD) ----
+  myReadiness: () => request("/lms/v1/placement/readiness/me"),
+  readinessBoard: (p = {}) => request(`/lms/v1/placement/readiness?${new URLSearchParams(Object.entries(p).filter(([, v]) => v))}`),
+  mockInterviews: () => request("/lms/v1/placement/mock-interviews"),
+  mockInterview: (id) => request(`/lms/v1/placement/mock-interviews/${id}`),
+  startInterview: (body) => request("/lms/v1/placement/mock-interviews", { method: "POST", body }),
+  answerInterview: (id, body) => request(`/lms/v1/placement/mock-interviews/${id}/answer`, { method: "POST", body }),
+  finishInterview: (id) => request(`/lms/v1/placement/mock-interviews/${id}/finish`, { method: "POST" }),
+  commExercises: () => request("/lms/v1/placement/comm/exercises"),
+  commAttempts: () => request("/lms/v1/placement/comm/attempts"),
+  commAttempt: (body) => request("/lms/v1/placement/comm/attempts", { method: "POST", body }),
+  packs: () => request("/lms/v1/placement/packs"),
+  pack: (id) => request(`/lms/v1/placement/packs/${id}`),
+  createPack: (body) => request("/lms/v1/placement/packs", { method: "POST", body }),
+  patchPack: (id, body) => request(`/lms/v1/placement/packs/${id}`, { method: "PATCH", body }),
+  deletePack: (id) => request(`/lms/v1/placement/packs/${id}`, { method: "DELETE" }),
+  addExperience: (id, body) => request(`/lms/v1/placement/packs/${id}/experiences`, { method: "POST", body }),
+  pendingExperiences: () => request("/lms/v1/placement/experiences/pending"),
+  decideExperience: (id, decision) => request(`/lms/v1/placement/experiences/${id}/decide`, { method: "POST", body: { decision } }),
+  gdTopics: () => request("/lms/v1/placement/gd/topics"),
+  gds: () => request("/lms/v1/placement/gd"),
+  createGd: (body) => request("/lms/v1/placement/gd", { method: "POST", body }),
+  patchGd: (id, body) => request(`/lms/v1/placement/gd/${id}`, { method: "PATCH", body }),
+  joinGd: (id) => request(`/lms/v1/placement/gd/${id}/join`, { method: "POST" }),
+  leaveGd: (id) => request(`/lms/v1/placement/gd/${id}/join`, { method: "DELETE" }),
+  gdTranscript: (id, body) => request(`/lms/v1/placement/gd/${id}/transcript`, { method: "POST", body }),
+  gdAiScore: (id) => request(`/lms/v1/placement/gd/${id}/ai-score`, { method: "POST" }),
+  gdScore: (id, pid, body) => request(`/lms/v1/placement/gd/${id}/participants/${pid}/score`, { method: "POST", body }),
+  completeGd: (id) => request(`/lms/v1/placement/gd/${id}/complete`, { method: "POST" }),
+
+  // ---- Practice hints & editorials (code runner) ----
+  practiceHints: (pid) => request(`/lms/v1/practice/problems/${pid}/hints`),
+  practiceHint: (sid, level, code) => request(`/lms/v1/practice/${sid}/hint`, { method: "POST", body: { level, code } }),
+  editorial: (pid) => request(`/lms/v1/practice/problems/${pid}/editorial`),
+  saveEditorial: (pid, body) => request(`/lms/v1/practice/problems/${pid}/editorial`, { method: "PUT", body }),
+  practiceBank: (q) => request(`/lms/v1/practice/bank?q=${encodeURIComponent(q || "")}`),
+
+  // ---- Coding contests & ratings ----
+  contests: () => request("/lms/v1/contests"),
+  contest: (id) => request(`/lms/v1/contests/${id}`),
+  createContest: (body) => request("/lms/v1/contests", { method: "POST", body }),
+  patchContest: (id, body) => request(`/lms/v1/contests/${id}`, { method: "PATCH", body }),
+  joinContest: (id) => request(`/lms/v1/contests/${id}/join`, { method: "POST" }),
+  submitContest: (id, body) => request(`/lms/v1/contests/${id}/submit`, { method: "POST", body }),
+  contestLeaderboard: (id) => request(`/lms/v1/contests/${id}/leaderboard`),
+  contestRatings: (scope = "college") => request(`/lms/v1/contests/ratings?scope=${scope}`),
+  applyContestRatings: (id, force = false) => request(`/lms/v1/contests/${id}/ratings`, { method: "POST", body: { force } }),
+  releaseContestProblems: (id) => request(`/lms/v1/contests/${id}/release-problems`, { method: "POST" }),
+  runPlagiarism: (id) => request(`/lms/v1/contests/${id}/plagiarism`, { method: "POST", body: {} }),
+  plagiarismFlags: (id) => request(`/lms/v1/contests/${id}/plagiarism`),
+  decideFlag: (fid, decision) => request(`/lms/v1/contests/flags/${fid}`, { method: "POST", body: { decision } }),
+
+  // ---- Assignments & lab records ----
+  myAssignments: () => request("/lms/v1/my/assignments"),
+  myAssignment: (id) => request(`/lms/v1/my/assignments/${id}`),
+  submitAssignment: (id, body) => request(`/lms/v1/my/assignments/${id}/submit`, { method: "POST", body }),
+  listAssignments: () => request("/lms/v1/assignments"),
+  createAssignment: (body) => request("/lms/v1/assignments", { method: "POST", body }),
+  patchAssignment: (id, body) => request(`/lms/v1/assignments/${id}`, { method: "PATCH", body }),
+  assignmentSubmissions: (id) => request(`/lms/v1/assignments/${id}/submissions`),
+  gradeSubmission: (subId, body) => request(`/lms/v1/assignment-submissions/${subId}/grade`, { method: "POST", body }),
   setResume: (resume_file_id) => request("/drive/v1/candidate/resume", { method: "POST", body: { resume_file_id } }),
 };
 

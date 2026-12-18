@@ -63,7 +63,7 @@ class CodingService:
                       difficulty: str | None = None) -> list[dict]:
         """The LARE Learn practice bank — problems flagged practice=True. For
         each, tell the learner whether they've already solved it (best score)."""
-        q = select(Problem).where(Problem.practice.is_(True))
+        q = select(Problem).where(Problem.practice.is_(True), Problem.contest_only.is_not(True))
         if skill:
             q = q.where(Problem.skill == skill)
         if difficulty:
@@ -73,7 +73,7 @@ class CodingService:
 
     def open_practice(self, s: Session, learner_id: str, data) -> dict:
         p = self.get_problem(s, data.problem_id)
-        if not p.practice:
+        if not p.practice or p.contest_only:
             raise NotFound("Practice problem not found", code="problem_not_found")
         lang = data.language if data.language in (p.languages or ["python"]) else \
             (p.languages or ["python"])[0]

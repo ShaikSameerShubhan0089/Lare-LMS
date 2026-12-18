@@ -250,3 +250,172 @@ class StudyPlan(Base):
     generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     last_nudged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     nudge_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+# ---------------------------------------------------------------- assignments
+class Assignment(Base):
+    """Coursework set by faculty or trainers: a written answer, a lab record or a
+    project upload. Targeted at a college and, optionally, narrowed to one
+    batch (cohort), branch or year; students inside that slice see it."""
+    __tablename__ = "assignments"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    title: Mapped[str] = mapped_column(String(255))
+    instructions: Mapped[str] = mapped_column(String(8000), default="")
+    kind: Mapped[str] = mapped_column(String(16), default="assignment")  # assignment|lab|project
+    subject: Mapped[str | None] = mapped_column(String(128))
+    college_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    cohort_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    branch_id: Mapped[str | None] = mapped_column(String(64))
+    year_no: Mapped[int | None] = mapped_column(Integer)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    max_marks: Mapped[float] = mapped_column(Float, default=10)
+    # [{"criterion": "Correctness", "max": 5}, ...]; empty = one overall mark.
+    rubric: Mapped[list] = mapped_column(JSON, default=list)
+    allow_late: Mapped[bool] = mapped_column(Boolean, default=True)
+    status: Mapped[str] = mapped_column(String(12), default="open")  # open|closed
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class AssignmentSubmission(Base):
+    """One student's latest submission to an assignment, and its grade."""
+    __tablename__ = "assignment_submissions"
+    __table_args__ = (UniqueConstraint("assignment_id", "learner_id", name="uq_assignment_learner"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    assignment_id: Mapped[str] = mapped_column(String(64), ForeignKey("assignments.id"), index=True)
+    learner_id: Mapped[str] = mapped_column(String(64), index=True)  # the student's user id
+    learner_name: Mapped[str | None] = mapped_column(String(255))
+    answer_text: Mapped[str] = mapped_column(String(20000), default="")
+    link_url: Mapped[str | None] = mapped_column(String(1024))
+    file_id: Mapped[str | None] = mapped_column(String(64))
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    late: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(12), default="submitted")  # submitted|graded|returned
+    marks: Mapped[float | None] = mapped_column(Float)
+    rubric_scores: Mapped[list] = mapped_column(JSON, default=list)  # [{"criterion", "score"}]
+    feedback: Mapped[str | None] = mapped_column(String(4000))
+    graded_by: Mapped[str | None] = mapped_column(String(64))
+    graded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AptitudeProgress(Base):
+    """Aptitude ladder: one row per student per topic. Each topic has three
+    levels; passing a level's drill (80%+) unlocks the next one."""
+    __tablename__ = "aptitude_progress"
+    __table_args__ = (UniqueConstraint("learner_id", "topic_key", name="uq_aptitude_learner_topic"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    learner_id: Mapped[str] = mapped_column(String(64), index=True)
+    college_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    topic_key: Mapped[str] = mapped_column(String(64), index=True)
+    unlocked_level: Mapped[int] = mapped_column(Integer, default=1)  # 1..3; 4 = all cleared
+    best: Mapped[dict] = mapped_column(JSON, default=dict)  # {"1": 85.0, "2": 60.0}
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class AptitudeRun(Base):
+    """Links a drill session to the ladder topic and level it was started for."""
+    __tablename__ = "aptitude_runs"
+
+    drill_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    learner_id: Mapped[str] = mapped_column(String(64), index=True)
+    topic_key: Mapped[str] = mapped_column(String(64))
+    level: Mapped[int] = mapped_column(Integer)
+    recorded: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+# ---------------------------------------------------------------- LMS contests
+class Contest(Base):
+    """A timed coding contest over LMS practice problems (judged by the code runner). With a college it is
+    for that college's students; with none it is open to every LARE college."""
+    __tablename__ = "contests"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    title: Mapped[str] = mapped_column(String(255))
+    description: Mapped[str | None] = mapped_column(String(4000))
+    college_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    problem_ids: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(16), default="draft")  # draft|published
+    rated: Mapped[bool] = mapped_column(Boolean, default=True)
+    rated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class ContestEntry(Base):
+    __tablename__ = "contest_entries"
+    __table_args__ = (UniqueConstraint("contest_id", "user_id", name="uq_contest_entry"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    contest_id: Mapped[str] = mapped_column(String(64), index=True)
+    user_id: Mapped[str] = mapped_column(String(64), index=True)
+    name: Mapped[str | None] = mapped_column(String(255))
+    college_id: Mapped[str | None] = mapped_column(String(64))
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class ContestSubmission(Base):
+    __tablename__ = "contest_submissions"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    contest_id: Mapped[str] = mapped_column(String(64), index=True)
+    user_id: Mapped[str] = mapped_column(String(64), index=True)
+    problem_id: Mapped[str] = mapped_column(String(64))
+    language: Mapped[str] = mapped_column(String(16))
+    code: Mapped[str] = mapped_column(String, default="")
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    cases_passed: Mapped[int] = mapped_column(Integer, default=0)
+    total_cases: Mapped[int] = mapped_column(Integer, default=0)
+    max_time_ms: Mapped[int] = mapped_column(Integer, default=0)
+    verdict: Mapped[str] = mapped_column(String(16))  # accepted|partial|wrong
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class UserRating(Base):
+    __tablename__ = "user_ratings"
+
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str | None] = mapped_column(String(255))
+    college_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    rating: Mapped[int] = mapped_column(Integer, default=1200)
+    max_rating: Mapped[int] = mapped_column(Integer, default=1200)
+    contests: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class RatingChange(Base):
+    __tablename__ = "rating_changes"
+    __table_args__ = (UniqueConstraint("contest_id", "user_id", name="uq_rating_change"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    contest_id: Mapped[str] = mapped_column(String(64), index=True)
+    user_id: Mapped[str] = mapped_column(String(64), index=True)
+    rank: Mapped[int] = mapped_column(Integer)
+    old_rating: Mapped[int] = mapped_column(Integer)
+    new_rating: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class PlagiarismFlag(Base):
+    """Two contest submissions to one problem that look copied."""
+    __tablename__ = "plagiarism_flags"
+    __table_args__ = (UniqueConstraint("contest_id", "problem_id", "user_a", "user_b",
+                                       name="uq_plagiarism_pair"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    contest_id: Mapped[str] = mapped_column(String(64), index=True)
+    problem_id: Mapped[str] = mapped_column(String(64))
+    user_a: Mapped[str] = mapped_column(String(64))
+    user_b: Mapped[str] = mapped_column(String(64))
+    submission_a: Mapped[str] = mapped_column(String(64))
+    submission_b: Mapped[str] = mapped_column(String(64))
+    similarity: Mapped[float] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending|confirmed|dismissed
+    decided_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

@@ -107,3 +107,81 @@ class CareerIn(BaseModel):
     title: str = Field(min_length=1, max_length=128)
     description: str | None = Field(default=None, max_length=512)
     required_skills: list[SkillReq] = []
+
+
+# ---------------------------------------------------------------- assignments
+class RubricRowIn(BaseModel):
+    criterion: str = Field(min_length=1, max_length=120)
+    max: float = Field(gt=0, le=1000)
+
+
+class AssignmentIn(BaseModel):
+    title: str = Field(min_length=2, max_length=255)
+    instructions: str = Field(default="", max_length=8000)
+    kind: str = Field(default="assignment", pattern="^(assignment|lab|project)$")
+    subject: str | None = Field(default=None, max_length=128)
+    college_id: str | None = None
+    cohort_id: str | None = None
+    branch_id: str | None = None
+    year_no: int | None = Field(default=None, ge=1, le=6)
+    due_at: str | None = None  # ISO 8601
+    max_marks: float = Field(default=10, gt=0, le=1000)
+    rubric: list[RubricRowIn] = Field(default_factory=list, max_length=12)
+    allow_late: bool = True
+
+
+class AssignmentPatchIn(BaseModel):
+    status: str | None = Field(default=None, pattern="^(open|closed)$")
+    due_at: str | None = None
+    instructions: str | None = Field(default=None, max_length=8000)
+
+
+class SubmissionIn(BaseModel):
+    answer_text: str = Field(default="", max_length=20000)
+    link_url: str | None = Field(default=None, max_length=1024)
+    file_id: str | None = Field(default=None, max_length=64)
+
+
+class RubricScoreIn(BaseModel):
+    criterion: str
+    score: float = Field(ge=0)
+
+
+class GradeSubmissionIn(BaseModel):
+    marks: float | None = Field(default=None, ge=0)
+    rubric_scores: list[RubricScoreIn] = Field(default_factory=list)
+    feedback: str | None = Field(default=None, max_length=4000)
+    return_for_rework: bool = False
+
+
+class AptitudeStartIn(BaseModel):
+    level: int = Field(default=1, ge=1, le=3)
+
+
+class ContestIn(BaseModel):
+    title: str = Field(min_length=3, max_length=255)
+    description: str | None = Field(default=None, max_length=4000)
+    college_id: str | None = None
+    starts_at: str
+    ends_at: str
+    problem_ids: list[str] = Field(min_length=1, max_length=10)
+    rated: bool = True
+    hide_problems: bool = True
+
+
+class ContestPatchIn(BaseModel):
+    title: str | None = Field(default=None, min_length=3, max_length=255)
+    description: str | None = Field(default=None, max_length=4000)
+    starts_at: str | None = None
+    ends_at: str | None = None
+    status: str | None = Field(default=None, pattern="^(draft|published)$")
+
+
+class ContestSubmitIn(BaseModel):
+    problem_id: str
+    language: str = Field(default="python", max_length=16)
+    code: str = Field(default="", max_length=100_000)
+
+
+class FlagDecisionIn(BaseModel):
+    decision: str = Field(pattern="^(confirmed|dismissed|pending)$")

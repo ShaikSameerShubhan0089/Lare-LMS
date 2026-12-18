@@ -1417,9 +1417,9 @@ class AssessmentService:
                 "difficulty": q["difficulty"]}
 
     def start_drill(self, s: Session, learner_id: str, topic: str | None,
-                    target: int = 8) -> dict:
+                    target: int = 8, level: int = 1) -> dict:
         sess = DrillSession(id=new_id(), learner_id=learner_id, topic=topic,
-                            level=1, served=[], correct_count=0, total_count=0,
+                            level=max(0, min(2, level)), served=[], correct_count=0, total_count=0,
                             fast_count=0, target=target, status="active")
         s.add(sess)
         s.flush()

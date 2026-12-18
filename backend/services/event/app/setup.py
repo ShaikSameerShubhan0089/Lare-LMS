@@ -23,7 +23,8 @@ from .models import (
 )
 
 EVENT_FIELDS = ["name", "type", "branches", "start_date", "end_date", "venue", "description",
-                "state", "rules", "settings", "quiz_assessment_id", "college_name", "keep_data"]
+                "state", "rules", "settings", "quiz_assessment_id", "pre_assessment_id",
+                "post_assessment_id", "college_name", "keep_data"]
 RULE_TIMES = ("registration_close", "team_lock_at", "project_lock_at", "submission_open_at",
               "submission_deadline")
 
@@ -66,6 +67,7 @@ def event_out(s: Session, ev: Event, c: Ctx | None = None) -> dict:
          "description": ev.description, "state": ev.state, "state_index": state_idx(ev.state),
          "rules": r, "settings": settings_of(ev), "invite_code": ev.invite_code,
          "code_prefix": ev.code_prefix, "quiz_assessment_id": ev.quiz_assessment_id,
+         "pre_assessment_id": ev.pre_assessment_id, "post_assessment_id": ev.post_assessment_id,
          "roster_approved_at": iso(ev.roster_approved_at), "certs_approved_at": iso(ev.certs_approved_at),
          "results_published_at": iso(ev.results_published_at), "awards": ev.awards or [],
          "keep_data": ev.keep_data, "cloned_from": ev.cloned_from}
@@ -125,6 +127,11 @@ def update_event(s: Session, c: Ctx, data) -> Event:
         v = getattr(data, f)
         if v is not None:
             setattr(ev, f, v)
+    # Pre/post test ids: "" clears, None leaves unchanged.
+    for f in ("pre_assessment_id", "post_assessment_id"):
+        v = getattr(data, f)
+        if v is not None:
+            setattr(ev, f, v.strip() or None)
     if data.branches is not None:
         ev.branches = [b.strip() for b in data.branches if b.strip()]
     if data.rules is not None:

@@ -482,3 +482,226 @@ def grade(answer_id):
     data = _parse(GradeIn, request.get_json(silent=True))
     with _db().session() as s:
         return ok(_svc().grade_answer(s, answer_id, data.score, ident.user_id))
+
+
+# ---------------------------------------------------------------- assignments
+from . import assignments as _asg  # noqa: E402
+from .schemas import (  # noqa: E402
+    AssignmentIn, AssignmentPatchIn, GradeSubmissionIn, SubmissionIn,
+)
+
+
+@bp.post("/lms/v1/assignments")
+@require_roles(*_asg.SETTERS)
+def assignment_create():
+    data = _parse(AssignmentIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_asg.out(_asg.create(s, current_identity(), data)))
+
+
+@bp.get("/lms/v1/assignments")
+@require_roles(*_asg.SETTERS)
+def assignment_list():
+    with _db().session() as s:
+        return ok(_asg.list_for_staff(s, current_identity()))
+
+
+@bp.patch("/lms/v1/assignments/<aid>")
+@require_roles(*_asg.SETTERS)
+def assignment_patch(aid):
+    data = _parse(AssignmentPatchIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_asg.out(_asg.patch(s, current_identity(), aid, data)))
+
+
+@bp.get("/lms/v1/assignments/<aid>/submissions")
+@require_roles(*_asg.SETTERS)
+def assignment_submissions(aid):
+    with _db().session() as s:
+        return ok(_asg.submissions(s, current_identity(), aid))
+
+
+@bp.post("/lms/v1/assignment-submissions/<sub_id>/grade")
+@require_roles(*_asg.SETTERS)
+def assignment_grade(sub_id):
+    data = _parse(GradeSubmissionIn, request.get_json(silent=True))
+    with _db().session() as s:
+        x = _asg.grade(s, current_identity(), sub_id, data)
+        a = s.get(_asg.Assignment, x.assignment_id)
+        result, event = _asg.sub_out(x), {
+            "learner_id": x.learner_id, "title": a.title, "kind": a.kind,
+            "marks": f"{x.marks:g}" if x.marks is not None else "", "max_marks": f"{a.max_marks:g}"}
+    bus = current_app.extensions.get("bus")
+    if bus:
+        try:
+            bus.publish("assignment.returned" if x.status == "returned" else "assignment.graded", event)
+        except Exception:  # noqa: BLE001 — a notification must never undo a grade
+            pass
+    return ok(result)
+
+
+@bp.get("/lms/v1/my/assignments")
+@require_roles("student")
+def my_assignments():
+    with _db().session() as s:
+        return ok(_asg.list_for_student(s, current_identity().user_id))
+
+
+@bp.get("/lms/v1/my/assignments/<aid>")
+@require_roles("student")
+def my_assignment(aid):
+    with _db().session() as s:
+        return ok(_asg.detail_for_student(s, current_identity().user_id, aid))
+
+
+@bp.post("/lms/v1/my/assignments/<aid>/submit")
+@require_roles("student")
+def my_assignment_submit(aid):
+    data = _parse(SubmissionIn, request.get_json(silent=True))
+    name = (request.get_json(silent=True) or {}).get("name")
+    with _db().session() as s:
+        return created(_asg.sub_out(_asg.submit(s, current_identity().user_id, name, aid, data)))
+
+
+# ---------------------------------------------------------------- aptitude ladder
+from . import aptitude as _apt  # noqa: E402
+from .schemas import AptitudeStartIn  # noqa: E402
+
+
+@bp.get("/lms/v1/aptitude")
+@require_roles("student")
+def aptitude_ladder():
+    with _db().session() as s:
+        return ok(_apt.ladder(s, current_identity().user_id))
+
+
+@bp.post("/lms/v1/aptitude/topics/<key>/start")
+@require_roles("student")
+def aptitude_start(key):
+    data = _parse(AptitudeStartIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_apt.start(s, _svc(), current_identity(), key, data.level))
+
+
+@bp.post("/lms/v1/aptitude/drills/<drill_id>/answer")
+@require_roles("student")
+def aptitude_answer(drill_id):
+    data = _parse(DrillAnswerIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_apt.answer(s, _svc(), current_identity(), drill_id,
+                              data.item_id, data.option, data.elapsed_ms))
+
+
+@bp.get("/lms/v1/aptitude/summary")
+@require_roles(*_apt.STAFF)
+def aptitude_summary():
+    with _db().session() as s:
+        return ok(_apt.summary(s, current_identity()))
+
+
+# ---------------------------------------------------------------- coding contests & ratings
+from . import contests as _con  # noqa: E402
+from .schemas import ContestIn, ContestPatchIn, ContestSubmitIn, FlagDecisionIn  # noqa: E402
+
+_CONTEST_VIEW = (*_con.SETTERS, "tpo", "student")
+
+
+@bp.post("/lms/v1/contests")
+@require_roles(*_con.SETTERS)
+def contest_create():
+    data = _parse(ContestIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_con.out(_con.create(s, current_identity(), data)))
+
+
+@bp.get("/lms/v1/contests")
+@require_roles(*_CONTEST_VIEW)
+def contest_list():
+    ident = current_identity()
+    with _db().session() as s:
+        if ident.has_role(*_con.SETTERS, "tpo"):
+            return ok(_con.list_for_staff(s, ident))
+        return ok(_con.list_for_student(s, ident))
+
+
+@bp.get("/lms/v1/contests/ratings")
+@require_roles(*_CONTEST_VIEW)
+def contest_ratings():
+    with _db().session() as s:
+        return ok(_con.ratings_board(s, current_identity(), request.args.get("scope", "college")))
+
+
+@bp.get("/lms/v1/contests/<cid>")
+@require_roles(*_CONTEST_VIEW)
+def contest_detail(cid):
+    with _db().session() as s:
+        return ok(_con.detail(s, current_identity(), cid))
+
+
+@bp.patch("/lms/v1/contests/<cid>")
+@require_roles(*_con.SETTERS)
+def contest_patch(cid):
+    data = _parse(ContestPatchIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_con.out(_con.patch(s, current_identity(), cid, data)))
+
+
+@bp.post("/lms/v1/contests/<cid>/join")
+@require_roles("student")
+def contest_join(cid):
+    with _db().session() as s:
+        return ok(_con.join(s, current_identity(), cid))
+
+
+@bp.post("/lms/v1/contests/<cid>/submit")
+@require_roles("student")
+def contest_submit(cid):
+    data = _parse(ContestSubmitIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_con.submit(s, current_identity(), cid, data))
+
+
+@bp.get("/lms/v1/contests/<cid>/leaderboard")
+@require_roles(*_CONTEST_VIEW)
+def contest_leaderboard(cid):
+    with _db().session() as s:
+        return ok(_con.leaderboard(s, current_identity(), cid))
+
+
+@bp.post("/lms/v1/contests/<cid>/release-problems")
+@require_roles(*_con.SETTERS)
+def contest_release(cid):
+    with _db().session() as s:
+        return ok(_con.release_problems(s, current_identity(), cid))
+
+
+@bp.post("/lms/v1/contests/<cid>/ratings")
+@require_roles(*_con.SETTERS)
+def contest_apply_ratings(cid):
+    force = bool((request.get_json(silent=True) or {}).get("force"))
+    with _db().session() as s:
+        return ok(_con.apply_ratings(s, current_identity(), cid, force))
+
+
+@bp.post("/lms/v1/contests/<cid>/plagiarism")
+@require_roles(*_con.SETTERS)
+def contest_plagiarism_run(cid):
+    th = (request.get_json(silent=True) or {}).get("threshold")
+    th = float(th) if isinstance(th, (int, float)) and 0.3 <= float(th) <= 1 else None
+    with _db().session() as s:
+        return ok(_con.run_plagiarism(s, current_identity(), cid, th))
+
+
+@bp.get("/lms/v1/contests/<cid>/plagiarism")
+@require_roles(*_con.SETTERS)
+def contest_plagiarism_list(cid):
+    with _db().session() as s:
+        return ok(_con.flags(s, current_identity(), cid))
+
+
+@bp.post("/lms/v1/contests/flags/<fid>")
+@require_roles(*_con.SETTERS)
+def contest_flag_decide(fid):
+    data = _parse(FlagDecisionIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_con.decide_flag(s, current_identity(), fid, data.decision))

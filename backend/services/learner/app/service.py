@@ -45,6 +45,9 @@ class LearnerService:
             raise NotFound("Learner not found", code="learner_not_found")
         return lr
 
+    def by_user(self, s: Session, user_id: str) -> Learner | None:
+        return s.execute(select(Learner).where(Learner.user_id == user_id)).scalars().first()
+
     def list(self, s: Session, college_id: str | None, limit: int,
              scope=None) -> list[Learner]:
         q = select(Learner)
@@ -219,29 +222,27 @@ class LearnerService:
 
         cgpa = lr.cgpa or 0
         uid = lr.user_id
-        # progress — academic is real (CGPA); the rest are projected indices.
+        # progress — academic is real (CGPA) and placement readiness is real
+        # (readiness.py); course completion and skill are still projected indices.
+        from . import readiness
         academic = int(round(cgpa * 10)) if cgpa else 0
-        year_frac = lr.year_no / n_years
+        rd = readiness.compute_many(s, [lr])[uid] if uid else None
         progress = {
             "academic": academic,
             "course_completion": self._idx(uid + "cc", (lr.year_no - 0.4) / n_years * 100, 14),
             "skill": self._idx(uid + "sk", cgpa * 9, 12),
-            "placement": self._idx(uid + "pl", cgpa * 8 * year_frac, 12),
+            "placement": int(round(rd["overall"])) if rd else 0,
         }
-        placement = [
-            {"label": "Aptitude", "pct": self._idx(uid + "apt", cgpa * 8.5, 12)},
-            {"label": "Coding", "pct": self._idx(uid + "cod", cgpa * 8 * year_frac + 10, 14)},
-            {"label": "Communication", "pct": self._idx(uid + "com", 55 + cgpa * 3, 12)},
-            {"label": "Technical Interview", "pct": self._idx(uid + "tec", cgpa * 7 * year_frac, 12)},
-            {"label": "HR Interview", "pct": self._idx(uid + "hr", 20 + cgpa * 5 * year_frac, 12)},
-        ]
+        placement = [{"key": k, "label": v["label"], "pct": int(round(v["score"])), "has_data": v["has_data"]}
+                     for k, v in rd["components"].items()] if rd else []
 
         # next recommended — the current year's first not-done modules + gentle nudges
         cur_modules = years.get(lr.year_no, {}).get("modules", [])
         recs = [f"Start “{m['title']}”" for m in cur_modules[:2]]
-        if progress["placement"] < 50 and lr.year_no >= (n_years - 1):
-            recs.append("Complete your Resume in the Placement module")
-        recs.append("Attempt an Aptitude assessment")
+        if rd:
+            recs += [x["text"] for x in rd["next"][:2]]
+        else:
+            recs.append("Attempt an Aptitude assessment")
 
         return {
             "profile": {
@@ -258,20 +259,14 @@ class LearnerService:
         }
 
     # ---------- placement readiness analytics (TPO / admins) ----------
-    def _placement(self, uid: str, cgpa: float, year_no: int) -> tuple[int, dict]:
-        """A learner's placement readiness, consistent with their own dashboard:
-        an overall index + per-category indices, derived from real CGPA + year.
-        Projected until real assessment/mock-interview data replaces them."""
-        yf = min(1.0, (year_no or 1) / 4)
-        overall = self._idx(uid + "pl", cgpa * 8 * yf, 12)
-        cats = {
-            "aptitude": self._idx(uid + "apt", cgpa * 8.5, 12),
-            "coding": self._idx(uid + "cod", cgpa * 8 * yf + 10, 14),
-            "communication": self._idx(uid + "com", 55 + cgpa * 3, 12),
-            "technical": self._idx(uid + "tec", cgpa * 7 * yf, 12),
-            "hr": self._idx(uid + "hr", 20 + cgpa * 5 * yf, 12),
-        }
-        return overall, cats
+    @staticmethod
+    def _readiness_for(s: Session, rows) -> dict:
+        """Real placement readiness (see readiness.py) for (user_id, cgpa, ..., learner_id) rows."""
+        from types import SimpleNamespace
+
+        from . import readiness
+        people = [SimpleNamespace(user_id=r[0], cgpa=r[1], id=r[3]) for r in rows if r[0]]
+        return readiness.compute_many(s, people)
 
     _READY = 60          # placement-ready threshold on the readiness index
     _ELIGIBLE_CGPA = 6.0  # typical company eligibility floor
@@ -301,16 +296,21 @@ class LearnerService:
         # children: platform→college_id(6), college→branch_id(7), branch→cohort_id(8).
         gi = {"platform": 6, "college": 7, "branch": 8}.get(level)
 
+        from .readiness import WEIGHTS
+        scores = self._readiness_for(s, rows)
+
         def blank():
             return {"n": 0, "eligible": 0, "ready": 0, "sum_overall": 0,
-                    "cats": {k: 0 for k in ("aptitude", "coding", "communication", "technical", "hr")}}
+                    "cats": {k: 0 for k in WEIGHTS}}
 
         node = blank()
         buckets: dict = {}
         students = []
         for r in rows:
-            uid, cgpa, year = r[0], r[1] or 0, r[2]
-            overall, cats = self._placement(uid, cgpa, year)
+            uid, cgpa = r[0], r[1] or 0
+            rd = scores.get(uid)
+            overall = rd["overall"] if rd else 0
+            cats = {k: v["score"] for k, v in rd["components"].items()} if rd else {k: 0 for k in WEIGHTS}
             for acc in (node, buckets.setdefault(r[gi] if gi is not None else None, blank())):
                 acc["n"] += 1
                 acc["eligible"] += 1 if cgpa >= self._ELIGIBLE_CGPA else 0

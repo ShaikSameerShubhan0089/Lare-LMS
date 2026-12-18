@@ -173,7 +173,8 @@ class FilesService:
         if f.owner_user_id == requester_id:
             return
         # Staff roles may read others' files within scope (recruiter/admin/etc.).
-        staff = {"super_admin", "company_admin", "recruiter", "trainer", "college_admin"}
+        staff = {"super_admin", "company_admin", "recruiter", "trainer", "college_admin",
+                 "faculty", "hod"}  # faculty/HoD open students' assignment files to grade
         if roles and staff.intersection(roles):
             return
         raise Forbidden("Not permitted to access this file")

@@ -13,12 +13,58 @@ export default function Reports({ ev, has }) {
   return (
     <div className="space-y-6">
       {has("admin", "event_coordinator") && <Announce ev={ev} />}
+      {(ev.pre_assessment_id || ev.post_assessment_id) && <TestReport ev={ev} />}
       <ExportsCard ev={ev} />
       {has("admin", "event_coordinator") && <Templates ev={ev} />}
       <Photos ev={ev} canEdit={has("admin", "event_coordinator")} />
       {admin && <BulkOps ev={ev} />}
       {has("admin", "hod") && <Audit ev={ev} />}
     </div>
+  );
+}
+
+// Pre/post test improvement (CRT, workshops, FDP/SDP).
+function TestReport({ ev }) {
+  const r = useLoad(() => wem.get(`/events/${ev.id}/tests/report`), [ev.id]);
+  if (r.loading) return <Card className="p-5 text-sm text-slate-500">Loading test report…</Card>;
+  if (r.err) return <Card className="p-5 text-sm text-rose-600">{r.err.message}</Card>;
+  const d = r.data;
+  const fmt = (v) => (v == null ? "—" : `${Math.round(v * 10) / 10}%`);
+  const csv = () => {
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const lines = [["Roll no", "Name", "Branch", "Pre %", "Post %", "Gain"].map(q).join(",")]
+      .concat(d.students.map((x) => [x.roll_no, x.name, x.branch, x.pre, x.post, x.gain].map(q).join(",")));
+    const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = `${ev.code_prefix || "event"}-pre-post.csv`; a.click();
+    URL.revokeObjectURL(url);
+  };
+  const tiles = [
+    ["Average pre-test", fmt(d.avg_pre), `${d.took_pre} of ${d.enrolled} took it`],
+    ["Average post-test", fmt(d.avg_post), `${d.took_post} of ${d.enrolled} took it`],
+    ["Average gain", d.avg_gain == null ? "—" : `${d.avg_gain > 0 ? "+" : ""}${d.avg_gain} pts`, `across ${d.took_both} who took both`],
+    ["Improved", `${d.improved} / ${d.took_both}`, "students whose score went up"],
+  ];
+  return (
+    <Card className="p-5">
+      <Section title="Pre/post test improvement" right={<Button size="sm" variant="secondary" onClick={csv}><Download size={14} /> CSV</Button>}>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-4">
+          {tiles.map(([l, v, sub]) => (
+            <div key={l} className="rounded-xl border border-slate-200 p-3">
+              <p className="text-xs text-slate-500">{l}</p>
+              <p className="text-xl font-semibold mt-1">{v}</p>
+              <p className="text-xs text-slate-500">{sub}</p>
+            </div>
+          ))}
+        </div>
+        <p className="text-sm text-slate-600 mb-3">
+          Score bands, pre → post: {Object.keys(d.bands.pre).map((b) => `${b}%: ${d.bands.pre[b]} → ${d.bands.post[b]}`).join(" · ")}
+        </p>
+        <Table head={["Roll no", "Name", "Pre", "Post", "Gain"]}
+          rows={d.students.map((x) => [x.roll_no, x.name, fmt(x.pre), fmt(x.post),
+            x.gain == null ? "—" : <span className={x.gain >= 0 ? "text-teal-600" : "text-rose-600"}>{x.gain > 0 ? "+" : ""}{x.gain}</span>])} />
+      </Section>
+    </Card>
   );
 }
 

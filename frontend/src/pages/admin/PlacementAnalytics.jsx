@@ -17,7 +17,7 @@ const CHILD_META = {
   section: { icon: Users, label: "Sections" },
   student: { icon: GraduationCap, label: "Students" },
 };
-const CAT_LABEL = { aptitude: "Aptitude", coding: "Coding", communication: "Communication", technical: "Technical Interview", hr: "HR Interview" };
+const CAT_LABEL = { aptitude: "Aptitude", coding: "Coding", academics: "Academics", projects: "Projects", communication: "Communication", interview: "Mock Interviews" };
 
 export default function PlacementAnalytics() {
   const [path, setPath] = useState([{ level: "platform", id: null, label: "Platform" }]);

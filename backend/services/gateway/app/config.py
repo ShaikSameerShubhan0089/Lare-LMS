@@ -78,6 +78,13 @@ class GatewayConfig(BaseConfig):
         "/lms/v1/mesh": "lms-assessment",
         "/lms/v1/micro-lessons": "lms-assessment",
         "/lms/v1/worlds": "lms-assessment",
+        "/lms/v1/assignments": "lms-assessment",            # coursework + lab records
+        "/lms/v1/assignment-submissions": "lms-assessment",
+        "/lms/v1/my/assignments": "lms-assessment",
+        "/lms/v1/aptitude": "lms-assessment",               # aptitude topic ladder
+        "/lms/v1/contests": "lms-assessment",               # coding contests + ratings
+        "/lms/v1/syllabi": "lms-curriculum",                # university syllabus mapping
+        "/lms/v1/exam-prep": "lms-curriculum",              # semester exam preparation
         "/verify/wallet": "lms-assessment",
         "/lms/v1/gamification": "lms-gamification",
         "/lms/v1/cert-templates": "lms-certification",
@@ -161,5 +168,6 @@ class GatewayConfig(BaseConfig):
         "/drive/v1/coding/run-adhoc",    # multi-case code execution
         "/lms/v1/assessments/coach",     # LLM study-plan generation
         "/lms/v1/practice",              # code execution (run/submit) + AI viva
+        "/lms/v1/contests",              # contest submissions are judged by the runner
         "/lms/v1/micro-lessons",         # LLM micro-lesson generation
     )

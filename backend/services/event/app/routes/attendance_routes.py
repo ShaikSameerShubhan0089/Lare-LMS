@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from lare_common.responses import created, ok
 
-from .. import attendance, certs, evaluation
+from .. import attendance, certs, crt_tests, evaluation
 from ..models import AttendanceCorrection, Certificate, EventSession, Team
 from ..schemas import (
     AwardsIn, BulkMarkIn, CheckinIn, CorrectionIn, DecisionIn, GenerateCertsIn, JudgeAssignIn, MarkIn,
@@ -195,6 +195,32 @@ def quiz_submit(eid):
     answers = body().get("answers") or {}
     with session() as s:
         return ok(evaluation.quiz_submit(s, ctx(s, eid), answers if isinstance(answers, dict) else {}))
+
+
+# ---------------------------------------------------------------- pre/post tests (CRT)
+@bp.get(P + "/events/<eid>/tests")
+def tests_status(eid):
+    with session() as s:
+        return ok(crt_tests.status(s, ctx(s, eid)))
+
+
+@bp.post(P + "/events/<eid>/tests/<kind>/start")
+def tests_start(eid, kind):
+    with session() as s:
+        return ok(crt_tests.start(s, ctx(s, eid), kind))
+
+
+@bp.post(P + "/events/<eid>/tests/<kind>/submit")
+def tests_submit(eid, kind):
+    answers = body().get("answers") or {}
+    with session() as s:
+        return ok(crt_tests.submit(s, ctx(s, eid), kind, answers if isinstance(answers, dict) else {}))
+
+
+@bp.get(P + "/events/<eid>/tests/report")
+def tests_report(eid):
+    with session() as s:
+        return ok(crt_tests.report(s, ctx(s, eid)))
 
 
 # ---------------------------------------------------------------- certificates

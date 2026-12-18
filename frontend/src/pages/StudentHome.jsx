@@ -92,7 +92,7 @@ export default function StudentHome() {
             </h3>
             <div className="space-y-3.5">
               {placement_readiness.map((x) => (
-                <MasteryBar key={x.label} label={x.label} pct={x.pct} small />
+                <MasteryBar key={x.key || x.label} label={x.label} pct={x.pct} sub={x.has_data === false ? "No activity yet" : undefined} small />
               ))}
             </div>
           </Card>
