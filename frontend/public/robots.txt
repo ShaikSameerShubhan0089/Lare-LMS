@@ -1,10 +1,15 @@
 # LARE Learn & Hire — https://lms.lareitcloudsolutions.com
 User-agent: *
 Allow: /$
+Allow: /products
+Allow: /programme
+Allow: /about
+Allow: /leadership
 Allow: /drive/attend
 Allow: /learn/register
 Allow: /hire/login
 Allow: /brand/
+Allow: /team/
 Disallow: /api/
 Disallow: /lms
 Disallow: /drive/

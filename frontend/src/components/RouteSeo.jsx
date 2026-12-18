@@ -1,33 +1,15 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
+import { ORIGIN, OG_IMAGE } from "../content/site.js";
+import { DEFAULT_DESC, ORGANIZATION, PUBLIC_PAGES } from "../content/seo.js";
 
 /*
- * Per-route <title>, description, canonical and robots tags.
- * Public marketing pages are indexable; everything behind a login (and
- * one-off links such as certificate checks) is marked noindex.
+ * Per-route <title>, description, canonical, social tags, robots and
+ * structured data. Public pages are indexable; everything behind a login
+ * (and one-off links such as certificate checks) is marked noindex.
+ * The same data is written into static HTML at build time by
+ * scripts/prerender-seo.mjs, for crawlers that don't run JavaScript.
  */
-const ORIGIN = "https://lms.lareitcloudsolutions.com";
-const DEFAULT_DESC =
-  "LARE is an AI-guided, four-year skilling journey that makes students job-ready, plus a proctored, evidence-driven hiring engine for campus and walk-in drives.";
-
-const PUBLIC = {
-  "/": {
-    title: "LARE Learn & Hire — AI-guided skilling and campus recruitment",
-    desc: DEFAULT_DESC,
-  },
-  "/learn/register": {
-    title: "Create your LARE Learn account — Start your job-ready journey",
-    desc: "Join LARE Learn: an AI-guided, gamified four-year roadmap with lessons, coding practice, assessments and verified certificates.",
-  },
-  "/drive/attend": {
-    title: "Attend a LARE recruitment drive — Register & get your Student ID",
-    desc: "Walking into a LARE campus or walk-in drive? Register in a minute, get your Student ID and take the proctored assessment.",
-  },
-  "/hire/login": {
-    title: "LARE Hire — Evidence-driven recruitment for campus drives",
-    desc: "LARE Hire runs proctored, AI-assisted recruitment drives with question banks, round pipelines and shortlisting.",
-  },
-};
 
 const PRIVATE_TITLES = [
   ["/login", "Sign in"],
@@ -61,22 +43,38 @@ function setCanonical(href) {
   el.setAttribute("href", href);
 }
 
+function setJsonLd(items) {
+  let el = document.head.querySelector('script[type="application/ld+json"]');
+  if (!el) {
+    el = document.createElement("script");
+    el.type = "application/ld+json";
+    document.head.appendChild(el);
+  }
+  el.textContent = JSON.stringify({ "@context": "https://schema.org", "@graph": items });
+}
+
 export default function RouteSeo() {
   const { pathname } = useLocation();
 
   useEffect(() => {
     const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-    const page = PUBLIC[path];
+    const page = PUBLIC_PAGES[path];
 
     if (page) {
       const url = ORIGIN + (path === "/" ? "/" : path);
       document.title = page.title;
       setMeta("name", "description", page.desc);
       setMeta("name", "robots", "index, follow");
+      setMeta("property", "og:type", page.type || "website");
       setMeta("property", "og:title", page.title);
       setMeta("property", "og:description", page.desc);
       setMeta("property", "og:url", url);
+      setMeta("property", "og:image", page.image || OG_IMAGE);
+      setMeta("name", "twitter:title", page.title);
+      setMeta("name", "twitter:description", page.desc);
+      setMeta("name", "twitter:image", page.image || OG_IMAGE);
       setCanonical(url);
+      setJsonLd(page.ld || [ORGANIZATION]);
       return;
     }
 
