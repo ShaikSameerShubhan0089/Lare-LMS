@@ -45,6 +45,9 @@ class LearnerService:
             raise NotFound("Learner not found", code="learner_not_found")
         return lr
 
+    def by_user(self, s: Session, user_id: str) -> Learner | None:
+        return s.execute(select(Learner).where(Learner.user_id == user_id)).scalars().first()
+
     def list(self, s: Session, college_id: str | None, limit: int,
              scope=None) -> list[Learner]:
         q = select(Learner)

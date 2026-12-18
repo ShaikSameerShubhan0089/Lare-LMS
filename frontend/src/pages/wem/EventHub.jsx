@@ -10,6 +10,8 @@ import {
   ErrorBox, Note, Pct, Section, StateBadge, Table, Tabs, fmtDate, useAction, useLoad,
 } from "./kit.jsx";
 import Workspace from "./Workspace.jsx";
+import SprintBoard from "./SprintBoard.jsx";
+import ProjectDocs from "./ProjectDocs.jsx";
 
 export default function EventHub() {
   const { id } = useParams();
@@ -41,7 +43,8 @@ export default function EventHub() {
   }
   const teamId = me.data?.team_id;
   const tabs = [
-    ["overview", "Overview"], ["team", "Team"], ["workspace", "Project & workspace"], ["attendance", "Attendance"],
+    ["overview", "Overview"], ["team", "Team"], ["workspace", "Project & workspace"], ["board", "Sprint board"], ["reports", "Documents"], ["attendance", "Attendance"],
+    ...(e.pre_assessment_id || e.post_assessment_id ? [["tests", "Pre/post tests"]] : []),
     ["quiz", "Quiz"], ["results", "Results"], ["certificate", "Certificate"],
   ];
   return (
@@ -61,7 +64,10 @@ export default function EventHub() {
       {tab === "overview" && <Overview ev={e} me={me.data} />}
       {tab === "team" && <TeamTab ev={e} teamId={teamId} onChange={me.reload} />}
       {tab === "workspace" && (teamId ? <Workspace eventId={id} teamId={teamId} ev={e} /> : <Card className="p-6 text-slate-600">Join or create a team first.</Card>)}
+      {tab === "board" && (teamId ? <SprintBoard eventId={id} teamId={teamId} /> : <Card className="p-6 text-slate-600">Join or create a team first.</Card>)}
+      {tab === "reports" && (teamId ? <ProjectDocs teamId={teamId} /> : <Card className="p-6 text-slate-600">Join or create a team first.</Card>)}
       {tab === "attendance" && <AttendanceTab ev={e} />}
+      {tab === "tests" && <TestsTab ev={e} />}
       {tab === "quiz" && <QuizTab ev={e} />}
       {tab === "results" && <ResultsTab ev={e} />}
       {tab === "certificate" && <CertTab ev={e} />}
@@ -365,6 +371,73 @@ function QuizTab({ ev }) {
       <Button disabled={busy} onClick={() => window.confirm("Submit your answers? You cannot change them later.") && run(() => wem.post(`/events/${ev.id}/quiz/submit`, { answers }), { onDone: () => { setAttempt(null); st.reload(); } })}>Submit</Button>
       <Note msg={msg} />
     </Card>
+  );
+}
+
+// ---------------------------------------------------------------- pre/post tests
+function TestsTab({ ev }) {
+  const st = useLoad(() => wem.get(`/events/${ev.id}/tests`), [ev.id]);
+  const [run1, setRun1] = useState(null); // { kind, attempt }
+  const [answers, setAnswers] = useState({});
+  const { busy, msg, run } = useAction();
+  if (st.loading) return <Loading />;
+  if (st.err) return <ErrorBox err={st.err} />;
+  const s = st.data;
+  const opt = (o, i) => (typeof o === "string" ? { id: String.fromCharCode(97 + i), text: o } : { id: o.id ?? o.key ?? String(i), text: o.text ?? o.label ?? String(o.id) });
+  if (run1) {
+    return (
+      <Card className="p-6 space-y-5">
+        <p className="font-semibold">{run1.kind === "pre" ? "Pre-test" : "Post-test"}</p>
+        {run1.attempt.time_limit_min && <p className="text-sm text-amber-700">Time limit: {run1.attempt.time_limit_min} minutes</p>}
+        {(run1.attempt.items || []).map((it, n) => (
+          <div key={it.id}>
+            <p className="font-semibold mb-2">{n + 1}. {it.prompt}</p>
+            {(it.options || []).length ? (it.options.map(opt).map((o) => (
+              <label key={o.id} className="flex items-center gap-2 py-1 text-sm">
+                <input type="radio" name={it.id} checked={answers[it.id]?.option === o.id} onChange={() => setAnswers({ ...answers, [it.id]: { option: o.id } })} />
+                {o.text}
+              </label>
+            ))) : (
+              <Input value={answers[it.id]?.text || ""} onChange={(e) => setAnswers({ ...answers, [it.id]: { text: e.target.value } })} />
+            )}
+          </div>
+        ))}
+        <Button disabled={busy} onClick={() => window.confirm("Submit your answers? You cannot change them later.") && run(() => wem.post(`/events/${ev.id}/tests/${run1.kind}/submit`, { answers }), { onDone: () => { setRun1(null); setAnswers({}); st.reload(); } })}>Submit</Button>
+        <Note msg={msg} />
+      </Card>
+    );
+  }
+  const card = (kind, label, hint) => {
+    const t = s[kind];
+    if (!t.configured) return null;
+    return (
+      <Card className="p-5">
+        <p className="font-semibold">{label}</p>
+        <p className="text-sm text-slate-500 mt-1">{hint}</p>
+        {t.submitted ? (
+          <p className="mt-3">Your score: <b>{Math.round(t.percentage ?? 0)}%</b></p>
+        ) : (
+          <>
+            <p className="mt-3 text-sm text-slate-600">{t.open ? "Open now. You can take it once." : "Not open yet."}</p>
+            <Button className="mt-3" disabled={!t.open || busy} onClick={() => run(async () => { const r = await wem.post(`/events/${ev.id}/tests/${kind}/start`); setRun1({ kind, attempt: r }); return r; })}>Start</Button>
+          </>
+        )}
+      </Card>
+    );
+  };
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 md:grid-cols-2">
+        {card("pre", "Pre-test", "Taken before the training starts, to see where you begin.")}
+        {card("post", "Post-test", "Taken after the training, to see how far you have come.")}
+      </div>
+      {s.gain != null && (
+        <Card className="p-5">
+          <p>Improvement: <b className={s.gain >= 0 ? "text-teal-600" : "text-rose-600"}>{s.gain > 0 ? "+" : ""}{s.gain} points</b> ({Math.round(s.pre.percentage)}% → {Math.round(s.post.percentage)}%)</p>
+        </Card>
+      )}
+      <Note msg={msg} />
+    </div>
   );
 }
 

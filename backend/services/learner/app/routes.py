@@ -58,6 +58,16 @@ ANALYTICS_VIEW = ("analytics.platform.view", "analytics.college.view",
                   "analytics.student.view")
 
 
+@bp.get("/lms/v1/learners/me")
+def my_learner():
+    # The caller's own learner record (college, batch, branch, year). Other
+    # services call this with the student's user id to target content at them.
+    ident = current_identity()
+    with _db().session() as s:
+        lr = _svc().by_user(s, ident.user_id)
+        return ok(_svc().out(lr) if lr else None)
+
+
 @bp.get("/lms/v1/students/me/home")
 def student_home():
     # A student's own dashboard + year-wise roadmap. Keyed to the caller.
@@ -164,3 +174,39 @@ def profile(lid):
         if not ident.has_role(*READ) and lr.user_id != ident.user_id:
             raise Forbidden("Not permitted to view this profile")
         return ok(_svc().profile(s, lid))
+
+
+# ---------------------------------------------------------------- resume builder
+from . import resume as _resume  # noqa: E402
+from .schemas import ResumeIn  # noqa: E402
+
+
+@bp.get("/lms/v1/learners/me/resume")
+@require_roles("student")
+def my_resume():
+    with _db().session() as s:
+        return ok(_resume.get(s, current_identity().user_id))
+
+
+@bp.put("/lms/v1/learners/me/resume")
+@require_roles("student")
+def save_my_resume():
+    data = _parse(ResumeIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_resume.save(s, current_identity().user_id, data))
+
+
+@bp.post("/lms/v1/learners/me/resume/projects")
+@require_roles("student")
+def add_my_project():
+    data = _parse(ProjectIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_resume.add_project(s, current_identity().user_id, data))
+
+
+@bp.delete("/lms/v1/learners/me/resume/projects/<pid>")
+@require_roles("student")
+def delete_my_project(pid):
+    with _db().session() as s:
+        _resume.delete_project(s, current_identity().user_id, pid)
+        return ok({"deleted": pid})

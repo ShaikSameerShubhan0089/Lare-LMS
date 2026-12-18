@@ -54,6 +54,7 @@ class Student(_Stamped, Base):
     phone: Mapped[str] = mapped_column(String(32))
     user_id: Mapped[str | None] = mapped_column(String(64))
     confirmed_name: Mapped[str | None] = mapped_column(String(255))
+    github_username: Mapped[str | None] = mapped_column(String(64))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -90,6 +91,9 @@ class Event(_Stamped, Base):
     invite_code: Mapped[str] = mapped_column(String(16), unique=True)
     code_prefix: Mapped[str] = mapped_column(String(16), default="EVT")
     quiz_assessment_id: Mapped[str | None] = mapped_column(String(64))
+    # CRT / training pre- and post-tests (LMS assessments) to measure improvement.
+    pre_assessment_id: Mapped[str | None] = mapped_column(String(64))
+    post_assessment_id: Mapped[str | None] = mapped_column(String(64))
     roster_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     roster_approved_by: Mapped[str | None] = mapped_column(String(64))
     certs_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -409,6 +413,18 @@ class QuizAttempt(_Stamped, Base):
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class TestAttempt(_Stamped, Base):
+    """A student's pre-test or post-test for a training event (one of each)."""
+    __tablename__ = "test_attempts"
+    __table_args__ = (UniqueConstraint("event_id", "student_id", "kind", name="uq_test_attempt"),)
+    event_id: Mapped[str] = mapped_column(String(36), index=True)
+    student_id: Mapped[str] = mapped_column(String(36))
+    kind: Mapped[str] = mapped_column(String(8))  # pre|post
+    attempt_id: Mapped[str] = mapped_column(String(64))
+    percentage: Mapped[float | None] = mapped_column(Float)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 # ---------------------------------------------------------------- certificates
 class Certificate(_Stamped, Base):
     __tablename__ = "certificates"
@@ -572,3 +588,80 @@ _sa_event.listen(AuditEntry.__table__, "after_create", DDL(
     "CREATE TRIGGER audit_log_no_change BEFORE UPDATE OR DELETE ON audit_log "
     "FOR EACH ROW EXECUTE FUNCTION audit_log_readonly();"
 ).execute_if(dialect="postgresql"))
+
+
+# ---------------------------------------------------------------- sprint board
+class Sprint(_Stamped, Base):
+    """A time-boxed block of work for one team (one or two weeks, usually)."""
+    __tablename__ = "sprints"
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+    seq: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(128))
+    goal: Mapped[str | None] = mapped_column(Text)
+    starts_on: Mapped[str | None] = mapped_column(String(10))   # YYYY-MM-DD
+    ends_on: Mapped[str | None] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(16), default="planned")  # planned|active|done
+    created_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class SprintTask(_Stamped, Base):
+    """A card on the team's board. No sprint means it sits in the backlog."""
+    __tablename__ = "sprint_tasks"
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+    sprint_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    detail: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="todo")  # todo|doing|review|done
+    owner_student_id: Mapped[str | None] = mapped_column(String(36))
+    due_on: Mapped[str | None] = mapped_column(String(10))
+    points: Mapped[int | None] = mapped_column(Integer)
+    position: Mapped[float] = mapped_column(Float, default=0)
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# ---------------------------------------------------------------- project report documents
+class ProjectReport(_Stamped, Base):
+    """One document per team and kind (abstract, SRS, design, test plan, user manual,
+    final report), written section by section from a template."""
+    __tablename__ = "project_reports"
+    __table_args__ = (UniqueConstraint("team_id", "kind", name="uq_project_report_kind"),)
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+    event_id: Mapped[str] = mapped_column(String(36), index=True)
+    kind: Mapped[str] = mapped_column(String(24))
+    title: Mapped[str | None] = mapped_column(String(255))
+    sections: Mapped[list] = mapped_column(JSON, default=list)   # [{key, body}]
+    status: Mapped[str] = mapped_column(String(24), default="draft")  # draft|submitted|changes_requested|approved
+    version_no: Mapped[int] = mapped_column(Integer, default=0)
+    guide_note: Mapped[str | None] = mapped_column(Text)
+    updated_by: Mapped[str | None] = mapped_column(String(64))
+    submitted_by: Mapped[str | None] = mapped_column(String(64))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by: Mapped[str | None] = mapped_column(String(64))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ProjectReportVersion(_Stamped, Base):
+    """A frozen copy made each time the team submits the document for review."""
+    __tablename__ = "project_report_versions"
+    __table_args__ = (UniqueConstraint("report_id", "version_no", name="uq_project_report_version"),)
+    report_id: Mapped[str] = mapped_column(ForeignKey("project_reports.id", ondelete="CASCADE"), index=True)
+    version_no: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str | None] = mapped_column(String(255))
+    sections: Mapped[list] = mapped_column(JSON, default=list)
+    submitted_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class ProjectReportComment(_Stamped, Base):
+    """A guide's (or member's) comment on a section, optionally quoting the words it is about."""
+    __tablename__ = "project_report_comments"
+    report_id: Mapped[str] = mapped_column(ForeignKey("project_reports.id", ondelete="CASCADE"), index=True)
+    version_no: Mapped[int] = mapped_column(Integer, default=0)
+    section_key: Mapped[str] = mapped_column(String(48))
+    quote: Mapped[str | None] = mapped_column(String(500))
+    body: Mapped[str] = mapped_column(Text)
+    user_id: Mapped[str] = mapped_column(String(64))
+    author_name: Mapped[str | None] = mapped_column(String(255))
+    staff: Mapped[bool] = mapped_column(Boolean, default=False)
+    resolved: Mapped[bool] = mapped_column(Boolean, default=False)
+    resolved_by: Mapped[str | None] = mapped_column(String(64))

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Play, Send, CheckCircle2, XCircle, Terminal, Code2, ArrowLeft, Trophy,
-  Brain, Loader2, ShieldCheck, MessageSquareQuote,
+  Brain, Loader2, ShieldCheck, MessageSquareQuote, Lightbulb, BookOpen, PlayCircle,
 } from "lucide-react";
 import { Card, Badge, Button } from "../components/ui/primitives.jsx";
 import { PageHeader, Loading, EmptyState } from "../components/ui/states.jsx";
@@ -289,6 +289,7 @@ function SolveView({ card, onBack }) {
               </div>
             </Card>
           )}
+          <HintsPanel pid={card.id} code={code} ensure={() => ensureSession(lang)} />
         </div>
 
         {/* Editor + run/submit */}
@@ -425,9 +426,116 @@ function SolveView({ card, onBack }) {
               )}
             </Card>
           )}
+          {result && <EditorialPanel pid={card.id} />}
         </div>
       </div>
     </div>
+  );
+}
+
+const HINT_LABELS = { 1: "The idea", 2: "The approach", 3: "Pseudo-code" };
+
+// One hint at a time: idea, then approach, then pseudo-code. Hints already
+// taken for this problem are kept, so they survive a page reload.
+function HintsPanel({ pid, code, ensure }) {
+  const [list, setList] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    api.practiceHints(pid).then((r) => setList(Array.isArray(r) ? r : [])).catch(() => {});
+  }, [pid]);
+
+  const next = list.length + 1;
+
+  async function take() {
+    setBusy(true); setErr("");
+    try {
+      const s = await ensure();
+      const h = await api.practiceHint(s.session_id, next, code);
+      setList((l) => [...l.filter((x) => x.level !== h.level), h].sort((a, b) => a.level - b.level));
+    } catch (e) {
+      setErr(e?.message || "Couldn't get a hint — please try again.");
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <Card className="p-6">
+      <div className="flex items-center justify-between gap-3">
+        <h4 className="font-semibold text-ink-900 flex items-center gap-2">
+          <Lightbulb size={17} className="text-amber-500" /> Hints
+        </h4>
+        <span className="text-xs text-slate-400">{list.length}/3 used</span>
+      </div>
+      {list.length === 0 && (
+        <p className="mt-2 text-sm text-slate-500">Stuck? Take one hint at a time — the idea first, then the approach, then pseudo-code.</p>
+      )}
+      <div className="mt-3 space-y-3">
+        {list.map((h) => (
+          <div key={h.level} className="rounded-lg bg-amber-500/5 border border-amber-200 p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
+              Hint {h.level} · {HINT_LABELS[h.level] || h.label}
+            </p>
+            <p className={`mt-1 text-sm text-ink-900 whitespace-pre-wrap ${h.level === 3 ? "font-mono text-xs" : ""}`}>{h.text}</p>
+          </div>
+        ))}
+      </div>
+      {next <= 3 && (
+        <Button variant="secondary" className="mt-3" onClick={take} disabled={busy}>
+          {busy ? <Loader2 size={15} className="animate-spin" /> : <Lightbulb size={15} />} Show hint {next}: {HINT_LABELS[next]}
+        </Button>
+      )}
+      {err && <p className="mt-2 text-sm text-rose-600">{err}</p>}
+    </Card>
+  );
+}
+
+// The editorial unlocks once the student has submitted an attempt.
+function EditorialPanel({ pid }) {
+  const [state, setState] = useState({ loading: false, data: null, msg: "" });
+
+  async function load() {
+    setState({ loading: true, data: null, msg: "" });
+    try {
+      const d = await api.editorial(pid);
+      setState({ loading: false, data: d, msg: "" });
+    } catch (e) {
+      setState({ loading: false, data: null, msg: e?.status === 404 ? "No editorial has been written for this problem yet." : (e?.message || "Couldn't load the editorial.") });
+    }
+  }
+
+  const d = state.data;
+  return (
+    <Card className="p-6">
+      <div className="flex items-center justify-between gap-3">
+        <h4 className="font-semibold text-ink-900 flex items-center gap-2">
+          <BookOpen size={17} className="text-brand-500" /> Editorial
+        </h4>
+        {!d && (
+          <Button variant="secondary" size="sm" onClick={load} disabled={state.loading}>
+            {state.loading ? <Loader2 size={14} className="animate-spin" /> : null} Read the editorial
+          </Button>
+        )}
+      </div>
+      {state.msg && <p className="mt-2 text-sm text-slate-500">{state.msg}</p>}
+      {d && (
+        <div className="mt-3 space-y-3">
+          <p className="text-sm text-ink-900 whitespace-pre-wrap leading-relaxed">{d.approach}</p>
+          {d.complexity && <Badge tone="brand">Complexity: {d.complexity}</Badge>}
+          {d.solution_code && (
+            <div>
+              <p className="text-xs text-slate-400 mb-1">Reference solution{d.language ? ` (${d.language})` : ""}</p>
+              <pre className="rounded bg-slate-900 text-slate-100 p-3 overflow-x-auto text-xs">{d.solution_code}</pre>
+            </div>
+          )}
+          {d.video_url && (
+            <a href={d.video_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:underline">
+              <PlayCircle size={16} /> Watch the video solution
+            </a>
+          )}
+        </div>
+      )}
+    </Card>
   );
 }
 

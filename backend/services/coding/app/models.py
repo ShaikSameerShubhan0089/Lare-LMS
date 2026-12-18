@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Float, Integer, JSON, String
+from sqlalchemy import Boolean, DateTime, Float, Integer, JSON, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from lare_common.db import Base
@@ -37,6 +37,9 @@ class Problem(Base):
     skill: Mapped[str] = mapped_column(String(64), default="General")  # e.g. Arrays, Strings, DP
     difficulty: Mapped[str] = mapped_column(String(16), default="easy")  # easy|medium|hard
     practice: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Kept out of the practice bank (and hints/editorials) while a contest uses
+    # it; released to practice by a contest setter after the contest.
+    contest_only: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class CodingSession(Base):
@@ -88,4 +91,35 @@ class CodingViva(Base):
     verdict: Mapped[str] = mapped_column(String(1024), default="")
     ai_generated: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(16), default="asked")  # asked|graded
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+# ---------------------------------------------------------------- editorials & hints
+class Editorial(Base):
+    """The written (and optional video) explanation of a practice problem."""
+    __tablename__ = "editorials"
+
+    problem_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    approach: Mapped[str] = mapped_column(String(8000))
+    complexity: Mapped[str | None] = mapped_column(String(255))
+    solution_code: Mapped[str | None] = mapped_column(String(20000))
+    language: Mapped[str | None] = mapped_column(String(16))
+    video_url: Mapped[str | None] = mapped_column(String(500))
+    updated_by: Mapped[str | None] = mapped_column(String(64))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class HintUse(Base):
+    """A hint a student took on a practice problem (idea, approach, pseudo-code).
+    Kept per student and problem, so hints survive new attempts."""
+    __tablename__ = "hint_uses"
+    __table_args__ = (UniqueConstraint("user_id", "problem_id", "level", name="uq_hint_level"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    coding_session_id: Mapped[str] = mapped_column(String(64), index=True)
+    user_id: Mapped[str] = mapped_column(String(64), index=True)
+    problem_id: Mapped[str] = mapped_column(String(64))
+    level: Mapped[int] = mapped_column(Integer)  # 1 idea | 2 approach | 3 pseudo-code
+    text: Mapped[str] = mapped_column(String(4000))
+    ai_generated: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

@@ -94,3 +94,27 @@ class ImportJob(Base):
     status: Mapped[str] = mapped_column(String(16), default="previewed")  # previewed|committed
     summary: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class Resume(Base):
+    """The student's own resume details. Facts the platform already holds (name,
+    college, CGPA, skills, projects, certificates, aptitude) are pulled in live
+    when the resume is shown; this row keeps only what the student writes."""
+    __tablename__ = "resumes"
+
+    learner_id: Mapped[str] = mapped_column(
+        ForeignKey("learners.id", ondelete="CASCADE"), primary_key=True)
+    headline: Mapped[str | None] = mapped_column(String(160))
+    summary: Mapped[str | None] = mapped_column(String(1200))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    location: Mapped[str | None] = mapped_column(String(120))
+    links: Mapped[list] = mapped_column(JSON, default=list)  # [{label, url}]
+    education: Mapped[list] = mapped_column(JSON, default=list)  # [{degree, institution, year, score}]
+    experience: Mapped[list] = mapped_column(JSON, default=list)  # [{role, org, period, points[]}]
+    achievements: Mapped[list] = mapped_column(JSON, default=list)  # ["..."]
+    extra_skills: Mapped[list] = mapped_column(JSON, default=list)  # ["..."]
+    hidden: Mapped[list] = mapped_column(JSON, default=list)  # ids of projects/certs left off
+    show_cgpa: Mapped[bool] = mapped_column(Boolean, default=True)
+    show_aptitude: Mapped[bool] = mapped_column(Boolean, default=True)
+    template: Mapped[str] = mapped_column(String(16), default="classic")  # classic|modern
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

@@ -65,6 +65,7 @@ function DetailsCard({ ev, reload, admin }) {
   const [f, setF] = useState({
     name: ev.name, venue: ev.venue || "", description: ev.description || "", start_date: ev.start_date, end_date: ev.end_date,
     branches: (ev.branches || []).join(", "), quiz_assessment_id: ev.quiz_assessment_id || "", keep_data: !!ev.keep_data,
+    pre_assessment_id: ev.pre_assessment_id || "", post_assessment_id: ev.post_assessment_id || "",
   });
   const [rules, setRules] = useState({
     team_min: r.team_min, team_max: r.team_max, min_attendance_pct: r.min_attendance_pct, checkin_window_min: r.checkin_window_min,
@@ -72,7 +73,8 @@ function DetailsCard({ ev, reload, admin }) {
     ...Object.fromEntries(DATE_RULES.map(([k]) => [k, toLocalInput(r[k])])),
     geo_lat: r.geo?.lat ?? "", geo_lng: r.geo?.lng ?? "", geo_radius: r.geo?.radius_m ?? "",
   });
-  const [settings, setSettings] = useState({ student_dm: ev.settings?.student_dm !== false, require_roster_approval: !!ev.settings?.require_roster_approval, quiz_open: !!ev.settings?.quiz_open });
+  const [settings, setSettings] = useState({ student_dm: ev.settings?.student_dm !== false, require_roster_approval: !!ev.settings?.require_roster_approval, quiz_open: !!ev.settings?.quiz_open,
+    pre_test_open: !!ev.settings?.pre_test_open, post_test_open: !!ev.settings?.post_test_open, post_needs_pre: ev.settings?.post_needs_pre !== false });
   const { busy, msg, run } = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const setR = (k) => (e) => setRules({ ...rules, [k]: e.target.value });
@@ -100,6 +102,8 @@ function DetailsCard({ ev, reload, admin }) {
           <Field label="Venue"><Input value={f.venue} onChange={set("venue")} /></Field>
           <Field label="Branches"><Input value={f.branches} onChange={set("branches")} /></Field>
           <Field label="Quiz assessment ID" hint="An LMS assessment used as the event quiz"><Input value={f.quiz_assessment_id} onChange={set("quiz_assessment_id")} /></Field>
+          <Field label="Pre-test assessment ID" hint="Taken before the training (CRT, workshop, FDP)"><Input value={f.pre_assessment_id} onChange={set("pre_assessment_id")} /></Field>
+          <Field label="Post-test assessment ID" hint="Taken after; the report shows each student's gain"><Input value={f.post_assessment_id} onChange={set("post_assessment_id")} /></Field>
           <div className="md:col-span-3"><Field label="Description"><TextArea value={f.description} onChange={set("description")} /></Field></div>
           <Field label="Team size: minimum"><Input type="number" min={1} value={rules.team_min} onChange={setR("team_min")} /></Field>
           <Field label="Team size: maximum"><Input type="number" min={1} value={rules.team_max} onChange={setR("team_max")} /></Field>
@@ -115,6 +119,9 @@ function DetailsCard({ ev, reload, admin }) {
           <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={settings.student_dm} onChange={(e) => setSettings({ ...settings, student_dm: e.target.checked })} /> Students may message each other directly</label>
           <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={settings.require_roster_approval} onChange={(e) => setSettings({ ...settings, require_roster_approval: e.target.checked })} /> HOD must approve the roster before registration</label>
           <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={settings.quiz_open} onChange={(e) => setSettings({ ...settings, quiz_open: e.target.checked })} /> Quiz open now</label>
+          <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={settings.pre_test_open} onChange={(e) => setSettings({ ...settings, pre_test_open: e.target.checked })} /> Pre-test open now</label>
+          <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={settings.post_test_open} onChange={(e) => setSettings({ ...settings, post_test_open: e.target.checked })} /> Post-test open now</label>
+          <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={settings.post_needs_pre} onChange={(e) => setSettings({ ...settings, post_needs_pre: e.target.checked })} /> Post-test only after the pre-test</label>
           <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={f.keep_data} onChange={set("keep_data")} /> Keep data past the retention period</label>
         </fieldset>
         {admin && <Button className="mt-4" disabled={busy} onClick={save}>Save</Button>}

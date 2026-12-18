@@ -175,3 +175,75 @@ def practice_viva_grade(viva_id):
     answer = (request.get_json(silent=True) or {}).get("answer", "")
     with _db().session() as s:
         return ok(_svc().grade_viva(s, viva_id, ident.user_id, answer))
+
+
+# ---------------------------------------------------------------------------
+# Practice extras: contest judge (called by the LMS contest service), editorials
+# and step-by-step hints.
+# ---------------------------------------------------------------------------
+from . import practice_extra as _px  # noqa: E402
+from .schemas import ContestOnlyIn, EditorialIn, HintIn, JudgeIn, StatementsIn  # noqa: E402
+
+EDITORS = PRACTICE_STAFF + ("faculty", "hod")
+
+
+@bp.get("/lms/v1/practice/bank")
+@require_roles(*EDITORS)
+def practice_bank():
+    with _db().session() as s:
+        return ok(_px.bank(s, request.args.get("q", "")[:100]))
+
+
+@bp.post("/lms/v1/practice/statements")
+@require_roles(*PRACTICE_STAFF)
+def practice_statements():
+    data = _parse(StatementsIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_px.statements(_svc(), s, data.problem_ids))
+
+
+@bp.post("/lms/v1/practice/judge")
+@require_roles(*PRACTICE_STAFF)
+def practice_judge():
+    data = _parse(JudgeIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_px.judge(_svc(), s, data.problem_id, data.language, data.code))
+
+
+@bp.put("/lms/v1/practice/problems/<pid>/contest-only")
+@require_roles(*EDITORS)
+def practice_contest_only(pid):
+    data = _parse(ContestOnlyIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_px.set_contest_only(s, pid, data.contest_only))
+
+
+@bp.put("/lms/v1/practice/problems/<pid>/editorial")
+@require_roles(*EDITORS)
+def practice_put_editorial(pid):
+    data = _parse(EditorialIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_px.put_editorial(s, current_identity().user_id, pid, data))
+
+
+@bp.get("/lms/v1/practice/problems/<pid>/editorial")
+@require_roles(*PRACTICE_READ, "faculty", "hod")
+def practice_get_editorial(pid):
+    ident = current_identity()
+    with _db().session() as s:
+        return ok(_px.get_editorial(s, ident.user_id, pid, ident.has_role(*EDITORS)))
+
+
+@bp.get("/lms/v1/practice/problems/<pid>/hints")
+@require_roles(*PRACTICE_READ)
+def practice_hints(pid):
+    with _db().session() as s:
+        return ok(_px.hints(s, pid, current_identity().user_id))
+
+
+@bp.post("/lms/v1/practice/<sid>/hint")
+@require_roles(*PRACTICE_READ)
+def practice_hint(sid):
+    data = _parse(HintIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_px.hint(_svc(), s, sid, current_identity().user_id, data.level, data.code))

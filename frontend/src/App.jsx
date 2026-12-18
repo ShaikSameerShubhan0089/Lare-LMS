@@ -24,10 +24,18 @@ const ExamPortal = lazy(() => import("./pages/ExamPortal.jsx"));
 const Drives = lazy(() => import("./pages/Drives.jsx"));
 const SkillMap = lazy(() => import("./pages/SkillMap.jsx"));
 const CodingPractice = lazy(() => import("./pages/CodingPractice.jsx"));
+const Contests = lazy(() => import("./pages/Contests.jsx"));
+const ContestStudio = lazy(() => import("./pages/ContestStudio.jsx"));
 const CareerReadiness = lazy(() => import("./pages/CareerReadiness.jsx"));
 const MatchedOpportunities = lazy(() => import("./pages/MatchedOpportunities.jsx"));
 const KeepSharp = lazy(() => import("./pages/KeepSharp.jsx"));
 const Wallet = lazy(() => import("./pages/Wallet.jsx"));
+const Assignments = lazy(() => import("./pages/Assignments.jsx"));
+const AssignmentStudio = lazy(() => import("./pages/AssignmentStudio.jsx"));
+const AptitudeLadder = lazy(() => import("./pages/AptitudeLadder.jsx"));
+const ExamPrep = lazy(() => import("./pages/ExamPrep.jsx"));
+const SyllabusStudio = lazy(() => import("./pages/SyllabusStudio.jsx"));
+const ResumeBuilder = lazy(() => import("./pages/ResumeBuilder.jsx"));
 const WalletVerify = lazy(() => import("./pages/WalletVerify.jsx"));
 const CertificateVerify = lazy(() => import("./pages/CertificateVerify.jsx"));
 const AdaptiveDrill = lazy(() => import("./pages/AdaptiveDrill.jsx"));
@@ -198,6 +206,7 @@ export default function App() {
       <Route path="/lms/assessments" element={lms(<Assessments />)} />
       <Route path="/lms/skill-map" element={lms(<SkillMap />)} />
       <Route path="/lms/practice" element={lms(<CodingPractice />)} />
+      <Route path="/lms/contests" element={lms(<Contests />)} />
       <Route path="/lms/careers" element={lms(<CareerReadiness />)} />
       <Route path="/lms/keep-sharp" element={lms(<KeepSharp />)} />
       <Route path="/lms/wallet" element={lms(<Wallet />)} />
@@ -219,6 +228,13 @@ export default function App() {
       <Route path="/lms/placement" element={analyticsView(<PlacementAnalytics />)} />
       <Route path="/lms/audit" element={platformAdmin(<AuditLog />)} />
       <Route path="/lms/course-builder" element={contentAuthor(<CourseBuilder />)} />
+      <Route path="/lms/assignment-studio" element={contentAuthor(<AssignmentStudio />)} />
+      <Route path="/lms/contest-studio" element={contentAuthor(<ContestStudio />)} />
+      <Route path="/lms/assignments" element={lms(<Assignments />)} />
+      <Route path="/lms/aptitude" element={lms(<AptitudeLadder />)} />
+      <Route path="/lms/exam-prep" element={lms(<ExamPrep />)} />
+      <Route path="/lms/resume" element={lms(<ResumeBuilder />)} />
+      <Route path="/lms/syllabus-studio" element={contentAuthor(<SyllabusStudio />)} />
       {/* Deep links to the individual studios still resolve; the nav uses Course Builder. */}
       <Route path="/lms/content-studio" element={contentAuthor(<ContentStudio />)} />
       <Route path="/lms/notifications" element={lms(<Notifications />)} />

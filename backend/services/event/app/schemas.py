@@ -45,6 +45,8 @@ class EventPatch(BaseModel):
     rules: dict | None = None
     settings: dict | None = None
     quiz_assessment_id: str | None = None
+    pre_assessment_id: str | None = None
+    post_assessment_id: str | None = None
     keep_data: bool | None = None
     state: str | None = None
     reason: str | None = Field(default=None, max_length=512)
@@ -416,3 +418,74 @@ class PrefIn(BaseModel):
 class ConfirmIn(BaseModel):
     confirm: int | None = None
     reason: str | None = None
+
+
+# ---------------------------------------------------------------- sprint board
+TaskStatus = Literal["todo", "doing", "review", "done"]
+
+
+class SprintIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    goal: str | None = Field(default=None, max_length=2000)
+    starts_on: str | None = Field(default=None, pattern=_DATE)
+    ends_on: str | None = Field(default=None, pattern=_DATE)
+
+
+class SprintPatchIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    goal: str | None = Field(default=None, max_length=2000)
+    starts_on: str | None = Field(default=None, pattern=_DATE)
+    ends_on: str | None = Field(default=None, pattern=_DATE)
+    status: Literal["planned", "active", "done"] | None = None
+
+
+class TaskIn(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    detail: str | None = Field(default=None, max_length=5000)
+    sprint_id: str | None = Field(default=None, max_length=36)
+    status: TaskStatus = "todo"
+    owner_student_id: str | None = Field(default=None, max_length=36)
+    due_on: str | None = Field(default=None, pattern=_DATE)
+    points: int | None = Field(default=None, ge=0, le=100)
+
+
+class TaskPatchIn(BaseModel):
+    """Only the fields sent are changed; send null to clear sprint, owner, due or points."""
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    detail: str | None = Field(default=None, max_length=5000)
+    sprint_id: str | None = Field(default=None, max_length=36)
+    status: TaskStatus | None = None
+    owner_student_id: str | None = Field(default=None, max_length=36)
+    due_on: str | None = Field(default=None, pattern=_DATE)
+    points: int | None = Field(default=None, ge=0, le=100)
+    position: float | None = None
+
+
+class GithubUserIn(BaseModel):
+    username: str = Field(default="", max_length=39, pattern=r"^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))?$")
+
+
+# ---------------------------------------------------------------- project report documents
+class ReportSectionIn(BaseModel):
+    key: str = Field(min_length=1, max_length=48)
+    body: str = Field(default="", max_length=60000)
+
+
+class ReportSaveIn(BaseModel):
+    title: str | None = Field(default=None, max_length=255)
+    sections: list[ReportSectionIn] = Field(default_factory=list, max_length=30)
+
+
+class ReportReviewIn(BaseModel):
+    decision: Literal["approved", "changes_requested"]
+    note: str | None = Field(default=None, max_length=4000)
+
+
+class ReportCommentIn(BaseModel):
+    section_key: str = Field(min_length=1, max_length=48)
+    quote: str | None = Field(default=None, max_length=500)
+    body: str = Field(min_length=1, max_length=4000)
+
+
+class ReportGuideIn(BaseModel):
+    section_key: str = Field(min_length=1, max_length=48)

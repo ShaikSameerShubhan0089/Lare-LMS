@@ -71,6 +71,10 @@ class ServiceClient:
              roles: list[str] | None = None, user_id: str | None = None) -> dict | None:
         return self._call("POST", service, path, payload, roles, user_id)
 
+    def put(self, service: str, path: str, payload: dict, *,
+            roles: list[str] | None = None, user_id: str | None = None) -> dict | None:
+        return self._call("PUT", service, path, payload, roles, user_id)
+
     def get(self, service: str, path: str, *,
             roles: list[str] | None = None, user_id: str | None = None) -> dict | None:
         return self._call("GET", service, path, None, roles, user_id)

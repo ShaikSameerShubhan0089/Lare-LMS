@@ -38,3 +38,31 @@ class SaveIn(BaseModel):
 
 class RunIn(BaseModel):
     code: str = ""
+
+
+class JudgeIn(BaseModel):
+    problem_id: str
+    language: str = "python"
+    code: str = Field(default="", max_length=100_000)
+
+
+class StatementsIn(BaseModel):
+    problem_ids: list[str] = Field(default_factory=list, max_length=20)
+
+
+class ContestOnlyIn(BaseModel):
+    contest_only: bool
+
+
+class EditorialIn(BaseModel):
+    approach: str = Field(min_length=10, max_length=8000)
+    complexity: str | None = Field(default=None, max_length=255)
+    solution_code: str | None = Field(default=None, max_length=20000)
+    language: str | None = Field(default=None, max_length=16)
+    video_url: str | None = Field(default=None, max_length=500)
+
+
+class HintIn(BaseModel):
+    level: int = Field(ge=1, le=3)
+    code: str = Field(default="", max_length=100_000)
+

@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, JSON, String, UniqueConstraint
+from sqlalchemy import (
+    Boolean, Date, DateTime, Float, ForeignKey, Integer, JSON, String, UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from lare_common.db import Base
@@ -115,3 +117,71 @@ class ItemObjectiveMap(Base):
     objective_id: Mapped[str] = mapped_column(ForeignKey("objectives.id", ondelete="CASCADE"), index=True)
     item_type: Mapped[str] = mapped_column(String(16))  # content | assessment
     item_id: Mapped[str] = mapped_column(String(64))
+
+
+# ---------------------------------------------------------------- university syllabus
+class Syllabus(Base):
+    """A university subject syllabus (e.g. JNTUH R22, CSE, semester 3, Data
+    Structures), split into units that faculty map to LMS lessons and mark as
+    covered. Exam prep (important questions, previous papers) hangs off it."""
+    __tablename__ = "syllabi"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    university: Mapped[str] = mapped_column(String(128))
+    regulation: Mapped[str | None] = mapped_column(String(32))
+    program: Mapped[str | None] = mapped_column(String(64))  # e.g. B.Tech CSE
+    semester: Mapped[int] = mapped_column(Integer)  # 1..8
+    subject_code: Mapped[str | None] = mapped_column(String(32))
+    subject_name: Mapped[str] = mapped_column(String(255))
+    credits: Mapped[float | None] = mapped_column(Float)
+    college_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    branch_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    units: Mapped[list["SyllabusUnit"]] = relationship(
+        cascade="all, delete-orphan", order_by="SyllabusUnit.unit_no")
+
+
+class SyllabusUnit(Base):
+    __tablename__ = "syllabus_units"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    syllabus_id: Mapped[str] = mapped_column(ForeignKey("syllabi.id", ondelete="CASCADE"), index=True)
+    unit_no: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(255))
+    topics: Mapped[list] = mapped_column(JSON, default=list)  # ["Stacks", "Queues"]
+    hours: Mapped[int | None] = mapped_column(Integer)
+    lesson_ids: Mapped[list] = mapped_column(JSON, default=list)  # mapped LMS lessons
+    covered: Mapped[bool] = mapped_column(Boolean, default=False)
+    covered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    covered_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class ExamQuestion(Base):
+    """An important question or a previous-paper question for a syllabus unit."""
+    __tablename__ = "exam_questions"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    syllabus_id: Mapped[str] = mapped_column(ForeignKey("syllabi.id", ondelete="CASCADE"), index=True)
+    unit_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    kind: Mapped[str] = mapped_column(String(16), default="important")  # important|previous
+    question: Mapped[str] = mapped_column(String(4000))
+    marks: Mapped[float | None] = mapped_column(Float)
+    exam_session: Mapped[str | None] = mapped_column(String(32))  # e.g. "Nov 2023"
+    answer_hint: Mapped[str | None] = mapped_column(String(4000))
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class ExamPrepMark(Base):
+    """A student's own mark on an exam question: practised or confident."""
+    __tablename__ = "exam_prep_marks"
+    __table_args__ = (UniqueConstraint("learner_id", "question_id", name="uq_exam_prep_mark"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    learner_id: Mapped[str] = mapped_column(String(64), index=True)
+    syllabus_id: Mapped[str] = mapped_column(String(64), index=True)
+    question_id: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))  # practised|confident
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
