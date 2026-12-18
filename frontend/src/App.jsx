@@ -7,6 +7,12 @@ import DriveAccessGate from "./pages/DriveAccessGate.jsx";
 import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
 import RouteSeo from "./components/RouteSeo.jsx";
+const SitePages = () => import("./pages/site/SitePages.jsx");
+const ProductsPage = lazy(() => SitePages().then((m) => ({ default: m.ProductsPage })));
+const ProgrammePage = lazy(() => SitePages().then((m) => ({ default: m.ProgrammePage })));
+const AboutPage = lazy(() => SitePages().then((m) => ({ default: m.AboutPage })));
+const LeadershipPage = lazy(() => SitePages().then((m) => ({ default: m.LeadershipPage })));
+const LeaderProfilePage = lazy(() => SitePages().then((m) => ({ default: m.LeaderProfilePage })));
 const Register = lazy(() => import("./pages/Register.jsx"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword.jsx"));
 const AttendDrive = lazy(() => import("./pages/AttendDrive.jsx"));
@@ -151,6 +157,11 @@ export default function App() {
     <Routes>
       {/* Public */}
       <Route path="/" element={<Landing />} />
+      <Route path="/products" element={<ProductsPage />} />
+      <Route path="/programme" element={<ProgrammePage />} />
+      <Route path="/about" element={<AboutPage />} />
+      <Route path="/leadership" element={<LeadershipPage />} />
+      <Route path="/leadership/:slug" element={<LeaderProfilePage />} />
       {/* Separate logins per product (separate accounts). /login & /register keep
           working as the Learn defaults. */}
       <Route path="/login" element={<Login product="learn" />} />

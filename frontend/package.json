@@ -8,7 +8,7 @@
     "dev": "vite",
     "check:isolation": "node ../scripts/check-isolation.mjs",
     "prebuild": "node ../scripts/check-isolation.mjs",
-    "build": "vite build",
+    "build": "vite build && node scripts/prerender-seo.mjs",
     "preview": "vite preview",
     "lint": "eslint ."
   },
