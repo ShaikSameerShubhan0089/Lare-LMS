@@ -1,0 +1,17 @@
+# LARE Learn & Hire — https://lms.lareitcloudsolutions.com
+User-agent: *
+Allow: /$
+Allow: /drive/attend
+Allow: /learn/register
+Allow: /hire/login
+Allow: /brand/
+Disallow: /api/
+Disallow: /lms
+Disallow: /drive/
+Disallow: /wem
+Disallow: /verify/
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+
+Sitemap: https://lms.lareitcloudsolutions.com/sitemap.xml

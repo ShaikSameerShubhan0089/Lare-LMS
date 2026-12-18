@@ -6,6 +6,7 @@ import AccessGate from "./pages/AccessGate.jsx";
 import DriveAccessGate from "./pages/DriveAccessGate.jsx";
 import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
+import RouteSeo from "./components/RouteSeo.jsx";
 const Register = lazy(() => import("./pages/Register.jsx"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword.jsx"));
 const AttendDrive = lazy(() => import("./pages/AttendDrive.jsx"));
@@ -146,6 +147,7 @@ const driveStaff = (el) => (
 export default function App() {
   return (
     <Suspense fallback={<PageLoading />}>
+    <RouteSeo />
     <Routes>
       {/* Public */}
       <Route path="/" element={<Landing />} />
