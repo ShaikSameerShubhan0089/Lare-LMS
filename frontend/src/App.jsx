@@ -36,6 +36,10 @@ const AptitudeLadder = lazy(() => import("./pages/AptitudeLadder.jsx"));
 const ExamPrep = lazy(() => import("./pages/ExamPrep.jsx"));
 const SyllabusStudio = lazy(() => import("./pages/SyllabusStudio.jsx"));
 const ResumeBuilder = lazy(() => import("./pages/ResumeBuilder.jsx"));
+const InterviewPrep = lazy(() => import("./pages/InterviewPrep.jsx"));
+const CompanyPrep = lazy(() => import("./pages/CompanyPrep.jsx"));
+const Readiness = lazy(() => import("./pages/Readiness.jsx"));
+const PlacementPrep = lazy(() => import("./pages/PlacementPrep.jsx"));
 const WalletVerify = lazy(() => import("./pages/WalletVerify.jsx"));
 const CertificateVerify = lazy(() => import("./pages/CertificateVerify.jsx"));
 const AdaptiveDrill = lazy(() => import("./pages/AdaptiveDrill.jsx"));
@@ -149,6 +153,11 @@ const CONTENT_AUTHORS = ["super_admin", "company_admin", "college_admin", "train
 const contentAuthor = (el) => (
   <Protected product="lms" roles={CONTENT_AUTHORS}>{el}</Protected>
 );
+// Placement cell: readiness board, company packs, GD rooms, experience review.
+const PLACEMENT_STAFF = ["super_admin", "company_admin", "college_admin", "tpo", "trainer", "faculty", "hod"];
+const placementStaff = (el) => (
+  <Protected product="lms" roles={PLACEMENT_STAFF}>{el}</Protected>
+);
 // Events have their own enrolment (roll-number claim), so they skip the class
 // Access Gate; the backend checks each event role.
 const wemPage = (el) => <Protected product="lms" skipGate>{el}</Protected>;
@@ -234,6 +243,10 @@ export default function App() {
       <Route path="/lms/aptitude" element={lms(<AptitudeLadder />)} />
       <Route path="/lms/exam-prep" element={lms(<ExamPrep />)} />
       <Route path="/lms/resume" element={lms(<ResumeBuilder />)} />
+      <Route path="/lms/interview-prep" element={lms(<InterviewPrep />)} />
+      <Route path="/lms/company-prep" element={lms(<CompanyPrep />)} />
+      <Route path="/lms/readiness" element={lms(<Readiness />)} />
+      <Route path="/lms/placement-prep" element={placementStaff(<PlacementPrep />)} />
       <Route path="/lms/syllabus-studio" element={contentAuthor(<SyllabusStudio />)} />
       {/* Deep links to the individual studios still resolve; the nav uses Course Builder. */}
       <Route path="/lms/content-studio" element={contentAuthor(<ContentStudio />)} />

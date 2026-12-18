@@ -38,6 +38,9 @@ import {
   ClipboardCheck,
   Calculator,
   NotebookPen,
+  Mic,
+  Building,
+  Rocket,
 } from "lucide-react";
 import { BrandTile } from "../ui/Brand.jsx";
 import { Badge } from "../ui/primitives.jsx";
@@ -51,6 +54,7 @@ const ANALYTICS_ROLES = ["super_admin", "company_admin", "college_admin",
   "principal", "dean", "hod", "tpo", "faculty", "trainer"];
 const CONTENT_AUTHOR_ROLES = ["super_admin", "company_admin", "college_admin", "trainer", "faculty", "hod"];
 const STUDENT = ["student"];
+const PLACEMENT_STAFF = ["super_admin", "company_admin", "college_admin", "tpo", "trainer", "faculty", "hod"];
 
 // Two standalone apps on one platform. Each product owns its own nav; they never
 // appear together. Every item declares which roles may see it — students see only
@@ -82,6 +86,9 @@ export const PRODUCTS = {
       { to: "/lms/skill-map", icon: Brain, label: "My Skill Map", roles: STUDENT },
       { to: "/lms/careers", icon: Compass, label: "Career Readiness", roles: STUDENT },
       { to: "/lms/resume", icon: FileStack, label: "Resume Builder", roles: STUDENT },
+      { to: "/lms/readiness", icon: Rocket, label: "Placement Readiness", roles: STUDENT },
+      { to: "/lms/interview-prep", icon: Mic, label: "Interview Prep", roles: STUDENT },
+      { to: "/lms/company-prep", icon: Building, label: "Company Prep", roles: STUDENT },
       { to: "/lms/keep-sharp", icon: Repeat, label: "Keep Sharp", roles: STUDENT },
       { to: "/lms/mesh", icon: Users, label: "Peer Mesh", roles: STUDENT },
       { to: "/lms/achievements", icon: Trophy, label: "Achievements", roles: STUDENT },
@@ -103,6 +110,7 @@ export const PRODUCTS = {
         items: [
           { to: "/lms/institution-analytics", icon: BarChart3, label: "Institution Analytics", roles: ANALYTICS_ROLES },
           { to: "/lms/placement", icon: Briefcase, label: "Placement Readiness", roles: ANALYTICS_ROLES },
+          { to: "/lms/placement-prep", icon: Rocket, label: "Placement Prep", roles: PLACEMENT_STAFF },
           { to: "/lms/aptitude", icon: Calculator, label: "Aptitude Ladder", roles: ANALYTICS_ROLES },
           { to: "/lms/admin", icon: Building2, label: "Institution", roles: STAFF_ROLES },
           { to: "/lms/users", icon: Users, label: "User Management", roles: PLATFORM_ADMIN },

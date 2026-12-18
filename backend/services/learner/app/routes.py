@@ -210,3 +210,231 @@ def delete_my_project(pid):
     with _db().session() as s:
         _resume.delete_project(s, current_identity().user_id, pid)
         return ok({"deleted": pid})
+
+
+# ---------------------------------------------------------------- placement prep (phase 3)
+from . import interview_prep as _iv  # noqa: E402
+from . import placement_prep as _pp  # noqa: E402
+from . import readiness as _rd  # noqa: E402
+from .schemas import (  # noqa: E402
+    CommAttemptIn, DecisionIn, ExperienceIn, GdIn, GdPatchIn, GdScoreIn, GdTranscriptIn, InterviewAnswerIn,
+    InterviewStartIn, PackIn,
+)
+
+PP = "/lms/v1/placement"
+VIEW_PACKS = (*_pp.PACK_STAFF, "student", "faculty", "hod")
+VIEW_GD = (*_pp.GD_STAFF, "student")
+
+
+@bp.get(PP + "/readiness/me")
+@require_roles("student")
+def my_readiness():
+    with _db().session() as s:
+        return ok(_rd.mine(s, current_identity().user_id))
+
+
+@bp.get(PP + "/readiness")
+@require_permission(*ANALYTICS_VIEW)
+def readiness_board():
+    a = request.args
+    with _db().session() as s:
+        return ok(_rd.board(s, current_scope(), a.get("college_id") or None, a.get("year", type=int),
+                            a.get("pack_id") or None, a.get("q") or None))
+
+
+# mock interviews
+@bp.post(PP + "/mock-interviews")
+@require_roles("student")
+def start_mock():
+    data = _parse(InterviewStartIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_iv.start_interview(s, current_identity().user_id, data))
+
+
+@bp.get(PP + "/mock-interviews")
+@require_roles("student")
+def my_mocks():
+    with _db().session() as s:
+        return ok(_iv.list_interviews(s, current_identity().user_id))
+
+
+@bp.get(PP + "/mock-interviews/<mid>")
+@require_roles("student")
+def get_mock(mid):
+    with _db().session() as s:
+        return ok(_iv.get_interview(s, current_identity().user_id, mid))
+
+
+@bp.post(PP + "/mock-interviews/<mid>/answer")
+@require_roles("student")
+def answer_mock(mid):
+    data = _parse(InterviewAnswerIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_iv.answer(s, current_identity().user_id, mid, data))
+
+
+@bp.post(PP + "/mock-interviews/<mid>/finish")
+@require_roles("student")
+def finish_mock(mid):
+    with _db().session() as s:
+        return ok(_iv.finish_interview(s, current_identity().user_id, mid))
+
+
+# communication lab
+@bp.get(PP + "/comm/exercises")
+@require_roles("student")
+def comm_exercises():
+    return ok(_iv.exercises())
+
+
+@bp.post(PP + "/comm/attempts")
+@require_roles("student")
+def comm_attempt():
+    data = _parse(CommAttemptIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_iv.comm_attempt(s, current_identity().user_id, data))
+
+
+@bp.get(PP + "/comm/attempts")
+@require_roles("student")
+def comm_history():
+    with _db().session() as s:
+        return ok(_iv.comm_history(s, current_identity().user_id))
+
+
+# company packs and experiences
+@bp.get(PP + "/packs")
+@require_roles(*VIEW_PACKS)
+def list_packs():
+    with _db().session() as s:
+        return ok(_pp.list_packs(s, current_identity()))
+
+
+@bp.post(PP + "/packs")
+@require_roles(*_pp.PACK_STAFF)
+def create_pack():
+    data = _parse(PackIn, request.get_json(silent=True))
+    if not data.name:
+        raise BadRequest("Give the company name", code="name_required")
+    with _db().session() as s:
+        return created(_pp.create_pack(s, current_identity(), data))
+
+
+@bp.get(PP + "/packs/<pid>")
+@require_roles(*VIEW_PACKS)
+def get_pack(pid):
+    with _db().session() as s:
+        return ok(_pp.get_pack(s, current_identity(), pid))
+
+
+@bp.patch(PP + "/packs/<pid>")
+@require_roles(*_pp.PACK_STAFF)
+def patch_pack(pid):
+    data = _parse(PackIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_pp.patch_pack(s, current_identity(), pid, data))
+
+
+@bp.delete(PP + "/packs/<pid>")
+@require_roles(*_pp.PACK_STAFF)
+def delete_pack(pid):
+    with _db().session() as s:
+        _pp.delete_pack(s, current_identity(), pid)
+        return ok({"deleted": True})
+
+
+@bp.post(PP + "/packs/<pid>/experiences")
+@require_roles("student")
+def add_experience(pid):
+    data = _parse(ExperienceIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_pp.add_experience(s, current_identity(), pid, data))
+
+
+@bp.get(PP + "/experiences/pending")
+@require_roles(*_pp.PACK_STAFF)
+def pending_experiences():
+    with _db().session() as s:
+        return ok(_pp.pending_experiences(s, current_identity()))
+
+
+@bp.post(PP + "/experiences/<eid>/decide")
+@require_roles(*_pp.PACK_STAFF)
+def decide_experience(eid):
+    data = _parse(DecisionIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_pp.decide_experience(s, current_identity(), eid, data.decision))
+
+
+# group discussions
+@bp.get(PP + "/gd/topics")
+@require_roles(*_pp.GD_STAFF)
+def gd_topics():
+    return ok(_pp.topics())
+
+
+@bp.get(PP + "/gd")
+@require_roles(*VIEW_GD)
+def list_gd():
+    with _db().session() as s:
+        return ok(_pp.list_gd(s, current_identity()))
+
+
+@bp.post(PP + "/gd")
+@require_roles(*_pp.GD_STAFF)
+def create_gd():
+    data = _parse(GdIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_pp.create_gd(s, current_identity(), data))
+
+
+@bp.patch(PP + "/gd/<gid>")
+@require_roles(*_pp.GD_STAFF)
+def patch_gd(gid):
+    data = _parse(GdPatchIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_pp.patch_gd(s, current_identity(), gid, data))
+
+
+@bp.post(PP + "/gd/<gid>/join")
+@require_roles("student")
+def join_gd(gid):
+    with _db().session() as s:
+        return ok(_pp.join_gd(s, current_identity(), gid))
+
+
+@bp.delete(PP + "/gd/<gid>/join")
+@require_roles("student")
+def leave_gd(gid):
+    with _db().session() as s:
+        return ok(_pp.leave_gd(s, current_identity(), gid))
+
+
+@bp.post(PP + "/gd/<gid>/transcript")
+@require_roles("student")
+def gd_transcript(gid):
+    data = _parse(GdTranscriptIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_pp.post_transcript(s, current_identity(), gid, data))
+
+
+@bp.post(PP + "/gd/<gid>/ai-score")
+@require_roles(*_pp.GD_STAFF)
+def gd_ai_score(gid):
+    with _db().session() as s:
+        return ok(_pp.ai_score_gd(s, current_identity(), gid))
+
+
+@bp.post(PP + "/gd/<gid>/participants/<pid>/score")
+@require_roles(*_pp.GD_STAFF)
+def gd_score(gid, pid):
+    data = _parse(GdScoreIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_pp.score_participant(s, current_identity(), gid, pid, data))
+
+
+@bp.post(PP + "/gd/<gid>/complete")
+@require_roles(*_pp.GD_STAFF)
+def gd_complete(gid):
+    with _db().session() as s:
+        return ok(_pp.complete_gd(s, current_identity(), gid))

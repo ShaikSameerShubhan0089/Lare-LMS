@@ -81,3 +81,88 @@ class ResumeIn(BaseModel):
     show_cgpa: bool = True
     show_aptitude: bool = True
     template: str = Field(default="classic", pattern="^(classic|modern)$")
+
+
+# ---------------------------------------------------------------- placement prep (phase 3)
+class InterviewStartIn(BaseModel):
+    kind: str = Field(pattern="^(technical|hr|managerial)$")
+    role: str | None = Field(default=None, max_length=128)
+    pack_id: str | None = Field(default=None, max_length=64)
+    mode: str = Field(default="voice", pattern="^(voice|text)$")
+
+
+class InterviewAnswerIn(BaseModel):
+    index: int = Field(ge=0, le=20)
+    transcript: str = Field(default="", max_length=8000)
+    duration_sec: float = Field(default=0, ge=0, le=1800)
+
+
+class CommAttemptIn(BaseModel):
+    exercise: str = Field(pattern="^(intro|read|jam)$")
+    prompt_id: str | None = Field(default=None, max_length=32)
+    transcript: str = Field(default="", max_length=8000)
+    duration_sec: float = Field(default=0, ge=0, le=600)
+
+
+class PackIn(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=128)
+    college_id: str | None = Field(default=None, max_length=64)
+    about: str | None = Field(default=None, max_length=8000)
+    roles: list[str] | None = Field(default=None, max_length=20)
+    package: str | None = Field(default=None, max_length=64)
+    min_cgpa: float | None = Field(default=None, ge=0, le=10)
+    branches: list[str] | None = Field(default=None, max_length=40)
+    process: list[dict] | None = Field(default=None, max_length=20)
+    aptitude_pattern: list[dict] | None = Field(default=None, max_length=12)
+    coding_level: str | None = Field(default=None, pattern="^(easy|medium|hard)$")
+    coding_notes: str | None = Field(default=None, max_length=4000)
+    past_questions: list[dict] | None = Field(default=None, max_length=200)
+    thresholds: dict | None = None
+    status: str | None = Field(default=None, pattern="^(draft|published)$")
+
+
+class ExperienceIn(BaseModel):
+    year: int | None = Field(default=None, ge=2000, le=2100)
+    role: str | None = Field(default=None, max_length=128)
+    result: str = Field(default="selected", pattern="^(selected|rejected|waiting)$")
+    rounds: list[dict] = Field(default_factory=list, max_length=12)
+    tips: str | None = Field(default=None, max_length=4000)
+    anonymous: bool = False
+
+
+class DecisionIn(BaseModel):
+    decision: str = Field(pattern="^(approved|rejected)$")
+
+
+class GdIn(BaseModel):
+    topic: str = Field(min_length=5, max_length=255)
+    brief: str | None = Field(default=None, max_length=2000)
+    college_id: str | None = Field(default=None, max_length=64)
+    starts_at: str = Field(min_length=10, max_length=40)
+    minutes: int = Field(default=20, ge=5, le=60)
+    capacity: int = Field(default=8, ge=3, le=15)
+    meet_link: str | None = Field(default=None, max_length=512)
+    venue: str | None = Field(default=None, max_length=255)
+    moderator_id: str | None = Field(default=None, max_length=64)
+
+
+class GdPatchIn(BaseModel):
+    topic: str | None = Field(default=None, max_length=255)
+    brief: str | None = Field(default=None, max_length=2000)
+    starts_at: str | None = Field(default=None, max_length=40)
+    minutes: int | None = Field(default=None, ge=5, le=60)
+    capacity: int | None = Field(default=None, ge=3, le=15)
+    meet_link: str | None = Field(default=None, max_length=512)
+    venue: str | None = Field(default=None, max_length=255)
+    status: str | None = Field(default=None, pattern="^(cancelled)$")
+
+
+class GdTranscriptIn(BaseModel):
+    transcript: str = Field(default="", max_length=20000)
+    speaking_sec: float = Field(default=0, ge=0, le=7200)
+
+
+class GdScoreIn(BaseModel):
+    scores: dict = Field(default_factory=dict)
+    feedback: str | None = Field(default=None, max_length=2000)
+    attended: bool | None = True
