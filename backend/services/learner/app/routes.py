@@ -438,3 +438,305 @@ def gd_score(gid, pid):
 def gd_complete(gid):
     with _db().session() as s:
         return ok(_pp.complete_gd(s, current_identity(), gid))
+
+
+# ---------------------------------------------------------------- research (Phase 4)
+from flask import Response  # noqa: E402
+
+from . import accreditation as _acc  # noqa: E402
+from . import research as _rs  # noqa: E402
+from .schemas import (  # noqa: E402
+    AiReviewIn, LibraryIn, LibraryPatchIn, PaperAuthorIn, PaperCommentIn, PaperGuideIn, PaperIn, PaperRefsIn,
+    PaperReviewIn, PaperSaveIn, PaperSubmitIn, PublicationIn, PublicationPatchIn, VenueIn,
+)
+
+RS = "/lms/v1/research"
+_RS_ALL = ("student", *_rs.STAFF_VIEW)
+
+
+def _file(data: bytes, name: str, mime: str) -> Response:
+    safe = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in name)[:150]
+    return Response(data, mimetype=mime, headers={"Content-Disposition": f'attachment; filename="{safe}"',
+                                                  "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
+
+
+def _int(v, default=None):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return default
+
+
+@bp.get(RS + "/search")
+@require_roles(*_RS_ALL)
+def rs_search():
+    a = request.args
+    with _db().session() as s:
+        return ok(_rs.search(s, current_identity().user_id, a.get("q", ""), _int(a.get("year_from")),
+                             a.get("oa") in ("1", "true"), _int(a.get("page"), 1)))
+
+
+@bp.get(RS + "/library")
+@require_roles(*_RS_ALL)
+def rs_library():
+    with _db().session() as s:
+        return ok(_rs.library(s, current_identity().user_id, request.args.get("q"), request.args.get("tag")))
+
+
+@bp.post(RS + "/library")
+@require_roles(*_RS_ALL)
+def rs_library_save():
+    data = _parse(LibraryIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_rs.save_item(s, current_identity().user_id, data))
+
+
+@bp.get(RS + "/library/bibtex")
+@require_roles(*_RS_ALL)
+def rs_library_bibtex():
+    with _db().session() as s:
+        items = _rs.library(s, current_identity().user_id, None, request.args.get("tag"))["items"]
+        return _file(_rs.bibtex(items).encode("utf-8"), "library.bib", "application/x-bibtex")
+
+
+@bp.patch(RS + "/library/<iid>")
+@require_roles(*_RS_ALL)
+def rs_library_patch(iid):
+    data = _parse(LibraryPatchIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_rs.patch_item(s, current_identity().user_id, iid, data))
+
+
+@bp.delete(RS + "/library/<iid>")
+@require_roles(*_RS_ALL)
+def rs_library_delete(iid):
+    with _db().session() as s:
+        return ok(_rs.delete_item(s, current_identity().user_id, iid))
+
+
+@bp.post(RS + "/library/<iid>/summarise")
+@require_roles(*_RS_ALL)
+def rs_library_summarise(iid):
+    with _db().session() as s:
+        return ok(_rs.summarise_item(s, current_identity().user_id, iid))
+
+
+@bp.get(RS + "/templates")
+@require_roles(*_RS_ALL)
+def rs_templates():
+    return ok([{"key": k, "label": v["label"], "sections": [{"key": a, "title": b, "target_words": c}
+                                                             for a, b, c in v["sections"]]}
+               for k, v in _rs.TEMPLATES.items()])
+
+
+@bp.get(RS + "/papers")
+@require_roles(*_RS_ALL)
+def rs_papers():
+    with _db().session() as s:
+        return ok(_rs.list_papers(s, current_identity(), request.args.get("status")))
+
+
+@bp.post(RS + "/papers")
+@require_roles("student")
+def rs_paper_create():
+    data = _parse(PaperIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_rs.create_paper(s, current_identity(), data))
+
+
+@bp.get(RS + "/papers/<pid>")
+@require_roles(*_RS_ALL)
+def rs_paper(pid):
+    with _db().session() as s:
+        return ok(_rs.get_paper(s, current_identity(), pid))
+
+
+@bp.put(RS + "/papers/<pid>")
+@require_roles("student")
+def rs_paper_save(pid):
+    data = _parse(PaperSaveIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_rs.save_paper(s, current_identity(), pid, data))
+
+
+@bp.delete(RS + "/papers/<pid>")
+@require_roles("student")
+def rs_paper_delete(pid):
+    with _db().session() as s:
+        return ok(_rs.delete_paper(s, current_identity(), pid))
+
+
+@bp.post(RS + "/papers/<pid>/references")
+@require_roles("student")
+def rs_paper_refs(pid):
+    data = _parse(PaperRefsIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_rs.add_from_library(s, current_identity(), pid, data.item_ids))
+
+
+@bp.post(RS + "/papers/<pid>/authors")
+@require_roles("student")
+def rs_paper_author(pid):
+    data = _parse(PaperAuthorIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_rs.add_author(s, current_identity(), pid, data.roll_no))
+
+
+@bp.delete(RS + "/papers/<pid>/authors/<uid>")
+@require_roles("student")
+def rs_paper_author_remove(pid, uid):
+    with _db().session() as s:
+        return ok(_rs.remove_author(s, current_identity(), pid, uid))
+
+
+@bp.post(RS + "/papers/<pid>/submit")
+@require_roles("student")
+def rs_paper_submit(pid):
+    data = _parse(PaperSubmitIn, request.get_json(silent=True) or {})
+    with _db().session() as s:
+        return ok(_rs.submit_paper(s, current_identity(), pid, data.note))
+
+
+@bp.post(RS + "/papers/<pid>/reopen")
+@require_roles("student")
+def rs_paper_reopen(pid):
+    with _db().session() as s:
+        return ok(_rs.reopen_paper(s, current_identity(), pid))
+
+
+@bp.post(RS + "/papers/<pid>/guide")
+@require_roles(*_rs.GUIDES)
+def rs_paper_guide(pid):
+    data = _parse(PaperGuideIn, request.get_json(silent=True) or {})
+    with _db().session() as s:
+        return ok(_rs.take_up(s, current_identity(), pid, data.name))
+
+
+@bp.post(RS + "/papers/<pid>/review")
+@require_roles(*_rs.GUIDES)
+def rs_paper_review(pid):
+    data = _parse(PaperReviewIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_rs.review_paper(s, current_identity(), pid, data.decision, data.note, data.name))
+
+
+@bp.post(RS + "/papers/<pid>/comments")
+@require_roles(*_RS_ALL)
+def rs_paper_comment(pid):
+    data = _parse(PaperCommentIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_rs.add_comment(s, current_identity(), pid, data))
+
+
+@bp.post(RS + "/papers/<pid>/comments/<cid>/resolve")
+@require_roles(*_RS_ALL)
+def rs_paper_comment_resolve(pid, cid):
+    resolved = (request.get_json(silent=True) or {}).get("resolved", True) is not False
+    with _db().session() as s:
+        return ok(_rs.resolve_comment(s, current_identity(), pid, cid, resolved))
+
+
+@bp.get(RS + "/papers/<pid>/versions/<int:n>")
+@require_roles(*_RS_ALL)
+def rs_paper_version(pid, n):
+    with _db().session() as s:
+        return ok(_rs.version(s, current_identity(), pid, n))
+
+
+@bp.post(RS + "/papers/<pid>/ai-review")
+@require_roles(*_RS_ALL)
+def rs_paper_ai_review(pid):
+    data = _parse(AiReviewIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_rs.ai_review(s, current_identity(), pid, data.section_key))
+
+
+@bp.get(RS + "/papers/<pid>/export")
+@require_roles(*_RS_ALL)
+def rs_paper_export(pid):
+    fmt = request.args.get("format", "docx")
+    with _db().session() as s:
+        if fmt == "tex":
+            data, name = _rs.export_latex(s, current_identity(), pid)
+            return _file(data, name, "application/x-tex")
+        if fmt != "docx":
+            raise BadRequest("Format must be docx or tex", code="bad_format")
+        data, name = _rs.export_docx(s, current_identity(), pid)
+        return _file(data, name, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
+@bp.post(RS + "/papers/<pid>/publications")
+@require_roles(*_RS_ALL)
+def rs_publication_add(pid):
+    data = _parse(PublicationIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_rs.add_publication(s, current_identity(), pid, data))
+
+
+@bp.patch(RS + "/publications/<xid>")
+@require_roles(*_RS_ALL)
+def rs_publication_patch(xid):
+    data = _parse(PublicationPatchIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_rs.update_publication(s, current_identity(), xid, data))
+
+
+@bp.get(RS + "/venues")
+@require_roles(*_RS_ALL)
+def rs_venues():
+    with _db().session() as s:
+        return ok(_rs.list_venues(s, current_identity(), request.args.get("q")))
+
+
+@bp.post(RS + "/venues")
+@require_roles(*_rs.GUIDES)
+def rs_venue_create():
+    data = _parse(VenueIn, request.get_json(silent=True))
+    if not data.name:
+        raise BadRequest("Give the venue's name", code="name_required")
+    with _db().session() as s:
+        return created(_rs.create_venue(s, current_identity(), data))
+
+
+@bp.patch(RS + "/venues/<vid>")
+@require_roles(*_rs.GUIDES)
+def rs_venue_patch(vid):
+    data = _parse(VenueIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_rs.patch_venue(s, current_identity(), vid, data))
+
+
+@bp.delete(RS + "/venues/<vid>")
+@require_roles(*_rs.GUIDES)
+def rs_venue_delete(vid):
+    with _db().session() as s:
+        return ok(_rs.delete_venue(s, current_identity(), vid))
+
+
+@bp.get(RS + "/overview")
+@require_roles(*_rs.STAFF_VIEW)
+def rs_overview():
+    with _db().session() as s:
+        return ok(_rs.overview(s, current_identity(), request.args.get("college_id")))
+
+
+# ---------------------------------------------------------------- NAAC / NBA export
+ACC = "/lms/v1/accreditation"
+_ACC_PERMS = ("analytics.platform.view", "analytics.college.view")
+
+
+@bp.get(ACC + "/summary")
+@require_permission(*_ACC_PERMS)
+def acc_summary():
+    a = request.args
+    with _db().session() as s:
+        return ok(_acc.summary(s, current_identity(), a.get("college_id"), a.get("from"), a.get("to")))
+
+
+@bp.get(ACC + "/export")
+@require_permission(*_ACC_PERMS)
+def acc_export():
+    a = request.args
+    with _db().session() as s:
+        data, name = _acc.workbook(s, current_identity(), a.get("college_id"), a.get("from"), a.get("to"))
+        return _file(data, name, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

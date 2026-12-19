@@ -344,6 +344,23 @@ class Contest(Base):
     status: Mapped[str] = mapped_column(String(16), default="draft")  # draft|published
     rated: Mapped[bool] = mapped_column(Boolean, default=True)
     rated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    league_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class League(Base):
+    """An inter-college season: a set of open contests whose results add up into
+    a college table (each college's best students) and a student table."""
+    __tablename__ = "leagues"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(255))
+    season: Mapped[str | None] = mapped_column(String(32))
+    description: Mapped[str | None] = mapped_column(String(4000))
+    colleges: Mapped[list] = mapped_column(JSON, default=list)   # empty = every LARE college
+    top_n: Mapped[int] = mapped_column(Integer, default=5)
+    status: Mapped[str] = mapped_column(String(16), default="draft")  # draft|published|closed
     created_by: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 

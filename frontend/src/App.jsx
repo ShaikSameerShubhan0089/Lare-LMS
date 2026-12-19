@@ -40,6 +40,10 @@ const InterviewPrep = lazy(() => import("./pages/InterviewPrep.jsx"));
 const CompanyPrep = lazy(() => import("./pages/CompanyPrep.jsx"));
 const Readiness = lazy(() => import("./pages/Readiness.jsx"));
 const PlacementPrep = lazy(() => import("./pages/PlacementPrep.jsx"));
+const Research = lazy(() => import("./pages/Research.jsx"));
+const ResearchCell = lazy(() => import("./pages/ResearchCell.jsx"));
+const League = lazy(() => import("./pages/League.jsx"));
+const Accreditation = lazy(() => import("./pages/Accreditation.jsx"));
 const WalletVerify = lazy(() => import("./pages/WalletVerify.jsx"));
 const CertificateVerify = lazy(() => import("./pages/CertificateVerify.jsx"));
 const AdaptiveDrill = lazy(() => import("./pages/AdaptiveDrill.jsx"));
@@ -158,6 +162,20 @@ const PLACEMENT_STAFF = ["super_admin", "company_admin", "college_admin", "tpo",
 const placementStaff = (el) => (
   <Protected product="lms" roles={PLACEMENT_STAFF}>{el}</Protected>
 );
+// Research guides review student papers and keep the venue list.
+const RESEARCH_GUIDES = ["super_admin", "company_admin", "college_admin", "principal", "dean", "hod", "faculty", "trainer", "tpo"];
+const researchGuide = (el) => (
+  <Protected product="lms" roles={RESEARCH_GUIDES}>{el}</Protected>
+);
+// NAAC / NBA evidence: college leadership (backend needs college-level analytics).
+const ACCREDITATION_ROLES = ["super_admin", "company_admin", "college_admin", "principal", "dean"];
+const accreditationView = (el) => (
+  <Protected product="lms" roles={ACCREDITATION_ROLES}>{el}</Protected>
+);
+const LEAGUE_ROLES = ["student", "super_admin", "company_admin", "college_admin", "trainer", "faculty", "hod", "tpo", "principal", "dean"];
+const leagueView = (el) => (
+  <Protected product="lms" roles={LEAGUE_ROLES}>{el}</Protected>
+);
 // Events have their own enrolment (roll-number claim), so they skip the class
 // Access Gate; the backend checks each event role.
 const wemPage = (el) => <Protected product="lms" skipGate>{el}</Protected>;
@@ -247,6 +265,10 @@ export default function App() {
       <Route path="/lms/company-prep" element={lms(<CompanyPrep />)} />
       <Route path="/lms/readiness" element={lms(<Readiness />)} />
       <Route path="/lms/placement-prep" element={placementStaff(<PlacementPrep />)} />
+      <Route path="/lms/research" element={lms(<Research />)} />
+      <Route path="/lms/research-cell" element={researchGuide(<ResearchCell />)} />
+      <Route path="/lms/league" element={leagueView(<League />)} />
+      <Route path="/lms/accreditation" element={accreditationView(<Accreditation />)} />
       <Route path="/lms/syllabus-studio" element={contentAuthor(<SyllabusStudio />)} />
       {/* Deep links to the individual studios still resolve; the nav uses Course Builder. */}
       <Route path="/lms/content-studio" element={contentAuthor(<ContentStudio />)} />

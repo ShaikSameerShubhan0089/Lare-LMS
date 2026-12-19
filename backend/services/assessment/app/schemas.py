@@ -185,3 +185,24 @@ class ContestSubmitIn(BaseModel):
 
 class FlagDecisionIn(BaseModel):
     decision: str = Field(pattern="^(confirmed|dismissed|pending)$")
+
+
+class LeagueIn(BaseModel):
+    name: str = Field(min_length=3, max_length=255)
+    season: str | None = Field(default=None, max_length=32)
+    description: str | None = Field(default=None, max_length=4000)
+    colleges: list[str] = Field(default_factory=list, max_length=500)
+    top_n: int = Field(default=5, ge=1, le=50)
+
+
+class LeaguePatchIn(BaseModel):
+    name: str | None = Field(default=None, min_length=3, max_length=255)
+    season: str | None = Field(default=None, max_length=32)
+    description: str | None = Field(default=None, max_length=4000)
+    colleges: list[str] | None = Field(default=None, max_length=500)
+    top_n: int | None = Field(default=None, ge=1, le=50)
+    status: str | None = Field(default=None, pattern="^(draft|published|closed)$")
+
+
+class LeagueContestIn(BaseModel):
+    contest_id: str = Field(min_length=1, max_length=64)

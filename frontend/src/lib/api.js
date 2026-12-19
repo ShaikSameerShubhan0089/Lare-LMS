@@ -590,6 +590,49 @@ export const api = {
   gdScore: (id, pid, body) => request(`/lms/v1/placement/gd/${id}/participants/${pid}/score`, { method: "POST", body }),
   completeGd: (id) => request(`/lms/v1/placement/gd/${id}/complete`, { method: "POST" }),
 
+  // ---- Research: literature, library, papers, venues, publications ----
+  litSearch: (p) => request(`/lms/v1/research/search?${new URLSearchParams(Object.entries(p).filter(([, v]) => v))}`),
+  library: (p = {}) => request(`/lms/v1/research/library?${new URLSearchParams(Object.entries(p).filter(([, v]) => v))}`),
+  saveToLibrary: (body) => request("/lms/v1/research/library", { method: "POST", body }),
+  patchLibrary: (id, body) => request(`/lms/v1/research/library/${id}`, { method: "PATCH", body }),
+  deleteLibrary: (id) => request(`/lms/v1/research/library/${id}`, { method: "DELETE" }),
+  summariseLibrary: (id) => request(`/lms/v1/research/library/${id}/summarise`, { method: "POST" }),
+  paperTemplates: () => request("/lms/v1/research/templates"),
+  papers: (status) => request(`/lms/v1/research/papers${status ? `?status=${status}` : ""}`),
+  paper: (id) => request(`/lms/v1/research/papers/${id}`),
+  createPaper: (body) => request("/lms/v1/research/papers", { method: "POST", body }),
+  savePaper: (id, body) => request(`/lms/v1/research/papers/${id}`, { method: "PUT", body }),
+  deletePaper: (id) => request(`/lms/v1/research/papers/${id}`, { method: "DELETE" }),
+  paperRefsFromLibrary: (id, item_ids) => request(`/lms/v1/research/papers/${id}/references`, { method: "POST", body: { item_ids } }),
+  addPaperAuthor: (id, roll_no) => request(`/lms/v1/research/papers/${id}/authors`, { method: "POST", body: { roll_no } }),
+  removePaperAuthor: (id, uid) => request(`/lms/v1/research/papers/${id}/authors/${uid}`, { method: "DELETE" }),
+  submitPaper: (id, note) => request(`/lms/v1/research/papers/${id}/submit`, { method: "POST", body: { note } }),
+  reopenPaper: (id) => request(`/lms/v1/research/papers/${id}/reopen`, { method: "POST" }),
+  guidePaper: (id, name) => request(`/lms/v1/research/papers/${id}/guide`, { method: "POST", body: { name } }),
+  reviewPaper: (id, body) => request(`/lms/v1/research/papers/${id}/review`, { method: "POST", body }),
+  commentPaper: (id, body) => request(`/lms/v1/research/papers/${id}/comments`, { method: "POST", body }),
+  resolvePaperComment: (id, cid, resolved = true) => request(`/lms/v1/research/papers/${id}/comments/${cid}/resolve`, { method: "POST", body: { resolved } }),
+  paperVersion: (id, n) => request(`/lms/v1/research/papers/${id}/versions/${n}`),
+  aiReviewPaper: (id, section_key) => request(`/lms/v1/research/papers/${id}/ai-review`, { method: "POST", body: { section_key } }),
+  addPublication: (id, body) => request(`/lms/v1/research/papers/${id}/publications`, { method: "POST", body }),
+  patchPublication: (id, body) => request(`/lms/v1/research/publications/${id}`, { method: "PATCH", body }),
+  venues: (q) => request(`/lms/v1/research/venues${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  createVenue: (body) => request("/lms/v1/research/venues", { method: "POST", body }),
+  patchVenue: (id, body) => request(`/lms/v1/research/venues/${id}`, { method: "PATCH", body }),
+  deleteVenue: (id) => request(`/lms/v1/research/venues/${id}`, { method: "DELETE" }),
+  researchOverview: (college_id) => request(`/lms/v1/research/overview${college_id ? `?college_id=${college_id}` : ""}`),
+
+  // ---- Inter-college league ----
+  leagues: () => request("/lms/v1/leagues"),
+  league: (id) => request(`/lms/v1/leagues/${id}`),
+  createLeague: (body) => request("/lms/v1/leagues", { method: "POST", body }),
+  patchLeague: (id, body) => request(`/lms/v1/leagues/${id}`, { method: "PATCH", body }),
+  attachLeagueContest: (id, contest_id) => request(`/lms/v1/leagues/${id}/contests`, { method: "POST", body: { contest_id } }),
+  detachLeagueContest: (id, cid) => request(`/lms/v1/leagues/${id}/contests/${cid}`, { method: "DELETE" }),
+
+  // ---- NAAC / NBA evidence ----
+  accreditation: (p = {}) => request(`/lms/v1/accreditation/summary?${new URLSearchParams(Object.entries(p).filter(([, v]) => v))}`),
+
   // ---- Practice hints & editorials (code runner) ----
   practiceHints: (pid) => request(`/lms/v1/practice/problems/${pid}/hints`),
   practiceHint: (sid, level, code) => request(`/lms/v1/practice/${sid}/hint`, { method: "POST", body: { level, code } }),
@@ -677,5 +720,21 @@ export const wem = {
     document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
   },
 };
+// Download a file from any API path (keeps the refresh-on-401 behaviour).
+export async function downloadFile(path, filename) {
+  const res = await request(path, { raw: true });
+  if (!res.ok) {
+    let msg = `Download failed (${res.status})`;
+    try { msg = (await res.json())?.errors?.[0]?.message || msg; } catch { /* binary */ }
+    throw new ApiError(msg, "download_failed", res.status);
+  }
+  const cd = res.headers.get("Content-Disposition") || "";
+  const name = /filename="([^"]+)"/.exec(cd)?.[1] || filename;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+
 export const googleLogin = (credential) =>
   request("/auth/v1/google", { method: "POST", body: { credential, product: "learn" }, auth: false });

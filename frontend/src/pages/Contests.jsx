@@ -10,7 +10,8 @@ import { VERDICT, fmtWhen, fmtLeft, LANG_STARTERS } from "../lib/contests.js";
 // LARE Learn — weekly coding contests with a live leaderboard and ratings.
 export default function Contests() {
   const [tab, setTab] = useState("contests");
-  const [open, setOpen] = useState(null);
+  // A league round links here as /lms/contests?c=<id>.
+  const [open, setOpen] = useState(() => new URLSearchParams(window.location.search).get("c"));
   const [tick, setTick] = useState(0);
 
   if (open) return <ContestView id={open} onBack={() => { setOpen(null); setTick((t) => t + 1); }} />;

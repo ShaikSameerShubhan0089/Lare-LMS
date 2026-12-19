@@ -83,6 +83,9 @@ class GatewayConfig(BaseConfig):
         "/lms/v1/my/assignments": "lms-assessment",
         "/lms/v1/aptitude": "lms-assessment",               # aptitude topic ladder
         "/lms/v1/contests": "lms-assessment",               # coding contests + ratings
+        "/lms/v1/leagues": "lms-assessment",                # inter-college coding league
+        "/lms/v1/research": "lms-learner",                  # literature, papers, publications
+        "/lms/v1/accreditation": "lms-learner",             # NAAC / NBA evidence export
         "/lms/v1/syllabi": "lms-curriculum",                # university syllabus mapping
         "/lms/v1/exam-prep": "lms-curriculum",              # semester exam preparation
         "/verify/wallet": "lms-assessment",
@@ -170,4 +173,7 @@ class GatewayConfig(BaseConfig):
         "/lms/v1/practice",              # code execution (run/submit) + AI viva
         "/lms/v1/contests",              # contest submissions are judged by the runner
         "/lms/v1/micro-lessons",         # LLM micro-lesson generation
+        "/lms/v1/placement",             # AI interview / GD scoring
+        "/lms/v1/research",              # literature search + AI paper review
+        "/lms/v1/accreditation",         # NAAC / NBA workbook across every module
     )

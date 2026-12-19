@@ -166,3 +166,109 @@ class GdScoreIn(BaseModel):
     scores: dict = Field(default_factory=dict)
     feedback: str | None = Field(default=None, max_length=2000)
     attended: bool | None = True
+
+
+# ---------------------------------------------------------------- research (Phase 4)
+class LibraryIn(BaseModel):
+    external_id: str | None = Field(default=None, max_length=255)
+    title: str = Field(min_length=3, max_length=1000)
+    authors: list[str] = Field(default_factory=list, max_length=60)
+    year: int | None = Field(default=None, ge=1800, le=2100)
+    venue: str | None = Field(default=None, max_length=512)
+    doi: str | None = Field(default=None, max_length=255)
+    url: str | None = Field(default=None, max_length=1000)
+    abstract: str | None = Field(default=None, max_length=20000)
+    citations: int | None = Field(default=None, ge=0)
+    kind: str | None = Field(default=None, max_length=64)
+    tags: list[str] | None = Field(default=None, max_length=20)
+    notes: str | None = Field(default=None, max_length=20000)
+
+
+class LibraryPatchIn(BaseModel):
+    notes: str | None = Field(default=None, max_length=20000)
+    tags: list[str] | None = Field(default=None, max_length=20)
+    read_status: str | None = Field(default=None, pattern="^(to_read|reading|done)$")
+
+
+class PaperIn(BaseModel):
+    title: str = Field(min_length=5, max_length=500)
+    template: str = Field(default="ieee", pattern="^(ieee|springer|review)$")
+    area: str | None = Field(default=None, max_length=255)
+    affiliation: str | None = Field(default=None, max_length=500)
+
+
+class PaperSaveIn(BaseModel):
+    title: str | None = Field(default=None, min_length=5, max_length=500)
+    area: str | None = Field(default=None, max_length=255)
+    affiliation: str | None = Field(default=None, max_length=500)
+    abstract: str | None = Field(default=None, max_length=5000)
+    keywords: list[str] | None = Field(default=None, max_length=10)
+    sections: list[dict] | None = Field(default=None, max_length=20)
+    references: list[dict] | None = Field(default=None, max_length=150)
+
+
+class PaperRefsIn(BaseModel):
+    item_ids: list[str] = Field(min_length=1, max_length=50)
+
+
+class PaperAuthorIn(BaseModel):
+    roll_no: str = Field(min_length=1, max_length=64)
+
+
+class PaperSubmitIn(BaseModel):
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class PaperGuideIn(BaseModel):
+    name: str | None = Field(default=None, max_length=255)
+
+
+class PaperReviewIn(BaseModel):
+    decision: str = Field(pattern="^(approved|changes_requested)$")
+    note: str | None = Field(default=None, max_length=5000)
+    name: str | None = Field(default=None, max_length=255)
+
+
+class PaperCommentIn(BaseModel):
+    section_key: str | None = Field(default=None, max_length=64)
+    quote: str | None = Field(default=None, max_length=1000)
+    text: str = Field(min_length=1, max_length=4000)
+    name: str | None = Field(default=None, max_length=255)
+
+
+class AiReviewIn(BaseModel):
+    section_key: str = Field(min_length=1, max_length=64)
+
+
+class VenueIn(BaseModel):
+    name: str | None = Field(default=None, min_length=3, max_length=500)
+    college_id: str | None = Field(default=None, max_length=64)
+    kind: str | None = Field(default=None, pattern="^(conference|journal|book_chapter)$")
+    publisher: str | None = Field(default=None, max_length=255)
+    indexing: list[str] | None = Field(default=None, max_length=10)
+    issn: str | None = Field(default=None, max_length=64)
+    url: str | None = Field(default=None, max_length=1000)
+    deadline: str | None = Field(default=None, max_length=10)
+    fee: str | None = Field(default=None, max_length=128)
+    areas: list[str] | None = Field(default=None, max_length=12)
+    notes: str | None = Field(default=None, max_length=4000)
+
+
+class PublicationIn(BaseModel):
+    venue_id: str | None = Field(default=None, max_length=64)
+    venue_name: str | None = Field(default=None, max_length=500)
+    kind: str | None = Field(default="conference", pattern="^(conference|journal|book_chapter)$")
+    indexing: list[str] | None = Field(default=None, max_length=10)
+    issn: str | None = Field(default=None, max_length=64)
+    status: str = Field(default="planned", pattern="^(planned|submitted)$")
+    submitted_on: str | None = Field(default=None, max_length=10)
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class PublicationPatchIn(BaseModel):
+    status: str | None = Field(default=None, pattern="^(planned|submitted|under_review|revision|accepted|published|rejected|withdrawn)$")
+    on: str | None = Field(default=None, max_length=10)
+    note: str | None = Field(default=None, max_length=1000)
+    doi: str | None = Field(default=None, max_length=255)
+    url: str | None = Field(default=None, max_length=1000)
+    issn: str | None = Field(default=None, max_length=64)
