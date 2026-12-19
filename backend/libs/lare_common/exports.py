@@ -66,6 +66,110 @@ def to_xlsx(headers: list[str], rows: list[list], sheet: str = "Sheet1") -> byte
     return buf.getvalue()
 
 
+def to_xlsx_book(sheets: list[tuple[str, list[str], list[list]]]) -> bytes:
+    """Several sheets in one workbook: [(name, headers, rows), ...]. Header row in
+    bold and frozen; cell text that a spreadsheet would run as a formula is
+    prefixed with an apostrophe."""
+    def safe(v):
+        if isinstance(v, str) and v[:1] in ("=", "+", "-", "@") and not _is_number(v):
+            return "'" + v
+        return v
+
+    def cell(col: int, row: int, val, style: int = 0) -> str:
+        ref = f"{_col_letter(col)}{row}"
+        st = f' s="{style}"' if style else ""
+        if val is None or val == "":
+            return f'<c r="{ref}"{st}/>'
+        if isinstance(val, (int, float)) and not isinstance(val, bool):
+            return f'<c r="{ref}"{st}><v>{val}</v></c>'
+        return f'<c r="{ref}"{st} t="inlineStr"><is><t xml:space="preserve">{escape(str(safe(val)))[:32000]}</t></is></c>'
+
+    used: set[str] = set()
+    names = []
+    for name, _, _ in sheets:
+        n = "".join(ch for ch in name if ch not in '[]:*?/\\')[:31] or "Sheet"
+        base, i = n, 2
+        while n.lower() in used:
+            n = f"{base[:28]}~{i}"
+            i += 1
+        used.add(n.lower())
+        names.append(n)
+
+    parts = {}
+    for idx, (_, headers, rows) in enumerate(sheets, start=1):
+        widths = [min(60, max(10, len(str(h)) + 2, *(len(str(r[i])) + 2 for r in rows[:200] if i < len(r) and r[i] is not None)))
+                  for i, h in enumerate(headers)]
+        cols = "".join(f'<col min="{i + 1}" max="{i + 1}" width="{w}" customWidth="1"/>' for i, w in enumerate(widths))
+        xml_rows = ['<row r="1">' + "".join(cell(i + 1, 1, h, 1) for i, h in enumerate(headers)) + "</row>"]
+        for r, data in enumerate(rows, start=2):
+            xml_rows.append(f'<row r="{r}">' + "".join(cell(i + 1, r, v) for i, v in enumerate(data)) + "</row>")
+        parts[f"xl/worksheets/sheet{idx}.xml"] = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+            "</sheetView></sheetViews>"
+            + (f"<cols>{cols}</cols>" if cols else "")
+            + "<sheetData>" + "".join(xml_rows) + "</sheetData></worksheet>")
+    n = len(sheets)
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+        + "".join(f'<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                  for i in range(1, n + 1))
+        + "</Types>")
+    root_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        "</Relationships>")
+    workbook = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+        + "".join(f'<sheet name="{escape(nm)}" sheetId="{i}" r:id="rId{i}"/>' for i, nm in enumerate(names, start=1))
+        + "</sheets></workbook>")
+    wb_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + "".join(f'<Relationship Id="rId{i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i}.xml"/>'
+                  for i in range(1, n + 1))
+        + f'<Relationship Id="rId{n + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        "</Relationships>")
+    styles = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+        '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+        '<fill><patternFill patternType="solid"><fgColor rgb="FFE8EEF8"/></patternFill></fill></fills>'
+        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+        '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+        '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>'
+        "</styleSheet>")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", content_types)
+        z.writestr("_rels/.rels", root_rels)
+        z.writestr("xl/workbook.xml", workbook)
+        z.writestr("xl/_rels/workbook.xml.rels", wb_rels)
+        z.writestr("xl/styles.xml", styles)
+        for path, xml in parts.items():
+            z.writestr(path, xml)
+    return buf.getvalue()
+
+
+def _is_number(v: str) -> bool:
+    try:
+        float(v)
+        return True
+    except ValueError:
+        return False
+
+
 def _col_letter(n: int) -> str:
     s = ""
     while n:

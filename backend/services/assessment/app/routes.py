@@ -705,3 +705,55 @@ def contest_flag_decide(fid):
     data = _parse(FlagDecisionIn, request.get_json(silent=True))
     with _db().session() as s:
         return ok(_con.decide_flag(s, current_identity(), fid, data.decision))
+
+
+# ---------------------------------------------------------------- inter-college league
+from . import league as _lg  # noqa: E402
+from .schemas import LeagueContestIn, LeagueIn, LeaguePatchIn  # noqa: E402
+
+_LEAGUE_VIEW = (*_con.SETTERS, "tpo", "principal", "dean", "student")
+
+
+@bp.get("/lms/v1/leagues")
+@require_roles(*_LEAGUE_VIEW)
+def league_list():
+    with _db().session() as s:
+        return ok(_lg.list_leagues(s, current_identity()))
+
+
+@bp.post("/lms/v1/leagues")
+@require_roles(*_lg.PLATFORM)
+def league_create():
+    data = _parse(LeagueIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_lg.create(s, current_identity(), data))
+
+
+@bp.get("/lms/v1/leagues/<lid>")
+@require_roles(*_LEAGUE_VIEW)
+def league_detail(lid):
+    with _db().session() as s:
+        return ok(_lg.detail(s, current_identity(), lid))
+
+
+@bp.patch("/lms/v1/leagues/<lid>")
+@require_roles(*_lg.PLATFORM)
+def league_patch(lid):
+    data = _parse(LeaguePatchIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_lg.patch(s, lid, data))
+
+
+@bp.post("/lms/v1/leagues/<lid>/contests")
+@require_roles(*_lg.PLATFORM)
+def league_attach(lid):
+    data = _parse(LeagueContestIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_lg.attach(s, lid, data.contest_id))
+
+
+@bp.delete("/lms/v1/leagues/<lid>/contests/<cid>")
+@require_roles(*_lg.PLATFORM)
+def league_detach(lid, cid):
+    with _db().session() as s:
+        return ok(_lg.detach(s, lid, cid))

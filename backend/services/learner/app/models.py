@@ -242,3 +242,124 @@ class GdParticipant(Base):
     total: Mapped[float | None] = mapped_column(Float)
     attended: Mapped[bool | None] = mapped_column(Boolean)
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+# ---------------------------------------------------------------- research (Phase 4)
+class LibraryItem(Base):
+    """A paper a student saved from the literature search (or added by hand), with notes."""
+    __tablename__ = "research_library"
+    __table_args__ = (UniqueConstraint("user_id", "external_id", name="uq_library_item"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(String(64), index=True)
+    external_id: Mapped[str] = mapped_column(String(255))     # OpenAlex id, DOI or "manual:<uuid>"
+    title: Mapped[str] = mapped_column(String(1000))
+    authors: Mapped[list] = mapped_column(JSON, default=list)
+    year: Mapped[int | None] = mapped_column(Integer)
+    venue: Mapped[str | None] = mapped_column(String(512))
+    doi: Mapped[str | None] = mapped_column(String(255))
+    url: Mapped[str | None] = mapped_column(String(1000))
+    abstract: Mapped[str | None] = mapped_column(Text)
+    citations: Mapped[int | None] = mapped_column(Integer)
+    kind: Mapped[str | None] = mapped_column(String(32))
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    notes: Mapped[str | None] = mapped_column(Text)
+    summary: Mapped[list | None] = mapped_column(JSON)
+    read_status: Mapped[str] = mapped_column(String(16), default="to_read")  # to_read|reading|done
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class ResearchPaper(Base):
+    """A student research paper written in the paper workspace and reviewed by a guide."""
+    __tablename__ = "research_papers"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    college_id: Mapped[str] = mapped_column(String(64), index=True)
+    owner_id: Mapped[str] = mapped_column(String(64), index=True)
+    title: Mapped[str] = mapped_column(String(500))
+    template: Mapped[str] = mapped_column(String(16), default="ieee")
+    area: Mapped[str | None] = mapped_column(String(255))
+    abstract: Mapped[str | None] = mapped_column(Text)
+    keywords: Mapped[list] = mapped_column(JSON, default=list)
+    sections: Mapped[list] = mapped_column(JSON, default=list)       # [{key, title, body}]
+    references: Mapped[list] = mapped_column(JSON, default=list)     # [{id, title, authors, year, venue, doi, url}]
+    authors: Mapped[list] = mapped_column(JSON, default=list)        # [{user_id, name, roll_no}]
+    affiliation: Mapped[str | None] = mapped_column(String(500))
+    guide_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    guide_name: Mapped[str | None] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(24), default="draft")  # draft|submitted|changes_requested|approved
+    version: Mapped[int] = mapped_column(Integer, default=0)
+    review_note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class PaperVersion(Base):
+    __tablename__ = "research_paper_versions"
+    __table_args__ = (UniqueConstraint("paper_id", "version", name="uq_paper_version"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    paper_id: Mapped[str] = mapped_column(ForeignKey("research_papers.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    note: Mapped[str | None] = mapped_column(String(1000))
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class PaperComment(Base):
+    __tablename__ = "research_paper_comments"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    paper_id: Mapped[str] = mapped_column(ForeignKey("research_papers.id", ondelete="CASCADE"), index=True)
+    section_key: Mapped[str | None] = mapped_column(String(64))
+    quote: Mapped[str | None] = mapped_column(String(1000))
+    text: Mapped[str] = mapped_column(Text)
+    author_id: Mapped[str] = mapped_column(String(64))
+    author_name: Mapped[str | None] = mapped_column(String(255))
+    resolved: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class Venue(Base):
+    """A conference or journal the placement/research cell recommends. No college = for every college."""
+    __tablename__ = "research_venues"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    college_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    name: Mapped[str] = mapped_column(String(500))
+    kind: Mapped[str] = mapped_column(String(16), default="conference")  # conference|journal|book_chapter
+    publisher: Mapped[str | None] = mapped_column(String(255))
+    indexing: Mapped[list] = mapped_column(JSON, default=list)   # Scopus, UGC-CARE, WoS, IEEE Xplore ...
+    issn: Mapped[str | None] = mapped_column(String(64))
+    url: Mapped[str | None] = mapped_column(String(1000))
+    deadline: Mapped[str | None] = mapped_column(String(10))     # YYYY-MM-DD
+    fee: Mapped[str | None] = mapped_column(String(128))
+    areas: Mapped[list] = mapped_column(JSON, default=list)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class Publication(Base):
+    """One attempt to publish a paper at a venue, with its status history."""
+    __tablename__ = "research_publications"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    paper_id: Mapped[str] = mapped_column(ForeignKey("research_papers.id", ondelete="CASCADE"), index=True)
+    college_id: Mapped[str] = mapped_column(String(64), index=True)
+    venue_id: Mapped[str | None] = mapped_column(String(64))
+    venue_name: Mapped[str] = mapped_column(String(500))
+    kind: Mapped[str] = mapped_column(String(16), default="conference")
+    indexing: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(16), default="planned")
+    submitted_on: Mapped[str | None] = mapped_column(String(10))
+    decision_on: Mapped[str | None] = mapped_column(String(10))
+    published_on: Mapped[str | None] = mapped_column(String(10))
+    doi: Mapped[str | None] = mapped_column(String(255))
+    url: Mapped[str | None] = mapped_column(String(1000))
+    issn: Mapped[str | None] = mapped_column(String(64))
+    history: Mapped[list] = mapped_column(JSON, default=list)    # [{status, at, note, by}]
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

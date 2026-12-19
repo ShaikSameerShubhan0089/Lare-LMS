@@ -41,6 +41,9 @@ import {
   Mic,
   Building,
   Rocket,
+  Microscope,
+  Medal,
+  FileCheck2,
 } from "lucide-react";
 import { BrandTile } from "../ui/Brand.jsx";
 import { Badge } from "../ui/primitives.jsx";
@@ -54,6 +57,9 @@ const ANALYTICS_ROLES = ["super_admin", "company_admin", "college_admin",
   "principal", "dean", "hod", "tpo", "faculty", "trainer"];
 const CONTENT_AUTHOR_ROLES = ["super_admin", "company_admin", "college_admin", "trainer", "faculty", "hod"];
 const STUDENT = ["student"];
+const RESEARCH_GUIDES = ["super_admin", "company_admin", "college_admin", "principal", "dean", "hod", "faculty", "trainer", "tpo"];
+const ACCREDITATION_ROLES = ["super_admin", "company_admin", "college_admin", "principal", "dean"];
+const LEAGUE_STAFF = ["super_admin", "company_admin", "college_admin", "trainer", "faculty", "hod", "tpo", "principal", "dean"];
 const PLACEMENT_STAFF = ["super_admin", "company_admin", "college_admin", "tpo", "trainer", "faculty", "hod"];
 
 // Two standalone apps on one platform. Each product owns its own nav; they never
@@ -80,6 +86,7 @@ export const PRODUCTS = {
       { to: "/lms/exam-prep", icon: NotebookPen, label: "Exam Prep", roles: STUDENT },
       { to: "/lms/practice", icon: Code2, label: "Coding Practice", roles: STUDENT },
       { to: "/lms/contests", icon: Swords, label: "Contests", roles: STUDENT },
+      { to: "/lms/league", icon: Medal, label: "Inter-college League", roles: STUDENT },
       { to: "/lms/drill", icon: Gauge, label: "Adaptive Drill", roles: STUDENT },
       { to: "/lms/aptitude", icon: Calculator, label: "Aptitude Ladder", roles: STUDENT },
       { to: "/lms/worlds", icon: Boxes, label: "Practice Worlds", roles: STUDENT },
@@ -89,6 +96,7 @@ export const PRODUCTS = {
       { to: "/lms/readiness", icon: Rocket, label: "Placement Readiness", roles: STUDENT },
       { to: "/lms/interview-prep", icon: Mic, label: "Interview Prep", roles: STUDENT },
       { to: "/lms/company-prep", icon: Building, label: "Company Prep", roles: STUDENT },
+      { to: "/lms/research", icon: Microscope, label: "Research Studio", roles: STUDENT },
       { to: "/lms/keep-sharp", icon: Repeat, label: "Keep Sharp", roles: STUDENT },
       { to: "/lms/mesh", icon: Users, label: "Peer Mesh", roles: STUDENT },
       { to: "/lms/achievements", icon: Trophy, label: "Achievements", roles: STUDENT },
@@ -111,6 +119,9 @@ export const PRODUCTS = {
           { to: "/lms/institution-analytics", icon: BarChart3, label: "Institution Analytics", roles: ANALYTICS_ROLES },
           { to: "/lms/placement", icon: Briefcase, label: "Placement Readiness", roles: ANALYTICS_ROLES },
           { to: "/lms/placement-prep", icon: Rocket, label: "Placement Prep", roles: PLACEMENT_STAFF },
+          { to: "/lms/research-cell", icon: Microscope, label: "Student Research", roles: RESEARCH_GUIDES },
+          { to: "/lms/league", icon: Medal, label: "Inter-college League", roles: LEAGUE_STAFF },
+          { to: "/lms/accreditation", icon: FileCheck2, label: "NAAC & NBA Evidence", roles: ACCREDITATION_ROLES },
           { to: "/lms/aptitude", icon: Calculator, label: "Aptitude Ladder", roles: ANALYTICS_ROLES },
           { to: "/lms/admin", icon: Building2, label: "Institution", roles: STAFF_ROLES },
           { to: "/lms/users", icon: Users, label: "User Management", roles: PLATFORM_ADMIN },

@@ -120,7 +120,7 @@ function CreateEvent({ onDone }) {
         <Field label="Event name"><Input value={f.name} onChange={set("name")} required minLength={3} /></Field>
         <Field label="Type">
           <Select value={f.type} onChange={set("type")} className="w-full">
-            {["workshop", "hackathon", "bootcamp", "internship"].map((t) => <option key={t} value={t}>{t}</option>)}
+            {[["workshop", "Workshop"], ["hackathon", "Hackathon"], ["bootcamp", "Bootcamp"], ["internship", "Internship"], ["crt", "CRT (campus recruitment training)"], ["fdp", "FDP (faculty development)"], ["sdp", "SDP (skill development)"], ["seminar", "Seminar"]].map(([t, l]) => <option key={t} value={t}>{l}</option>)}
           </Select>
         </Field>
         <Field label="Branches" hint="Comma separated, e.g. CSE, ECE"><Input value={f.branches} onChange={set("branches")} /></Field>

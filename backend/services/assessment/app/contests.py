@@ -34,7 +34,7 @@ from lare_common.service_client import ServiceClient
 
 from . import assignments as _asg
 from .models import (
-    Contest, ContestEntry, ContestSubmission, PlagiarismFlag, RatingChange, UserRating,
+    Contest, ContestEntry, ContestSubmission, League, PlagiarismFlag, RatingChange, UserRating,
 )
 
 log = logging.getLogger("lare-assessment")
@@ -111,15 +111,22 @@ def _must_manage(c: Contest, ident: Identity) -> None:
         raise Forbidden("You cannot change this contest", code="contest_forbidden")
 
 
-def _student_sees(c: Contest, sl: dict | None) -> bool:
-    return c.status == "published" and (c.college_id is None or (sl or {}).get("college_id") == c.college_id)
+def _student_sees(c: Contest, sl: dict | None, s: Session | None = None) -> bool:
+    college = (sl or {}).get("college_id")
+    if c.status != "published" or not (c.college_id is None or college == c.college_id):
+        return False
+    if c.league_id and s is not None:   # a league can be limited to some colleges
+        lg = s.get(League, c.league_id)
+        if lg and lg.colleges and (college or "") not in lg.colleges:
+            return False
+    return True
 
 
 def out(c: Contest, extra: dict | None = None) -> dict:
     d = {"id": c.id, "title": c.title, "description": c.description, "college_id": c.college_id,
          "starts_at": _aware(c.starts_at).isoformat(), "ends_at": _aware(c.ends_at).isoformat(),
          "problem_ids": c.problem_ids or [], "problems": len(c.problem_ids or []),
-         "status": c.status, "rated": c.rated,
+         "status": c.status, "rated": c.rated, "league_id": c.league_id,
          "rated_at": _aware(c.rated_at).isoformat() if c.rated_at else None, "phase": phase(c)}
     if extra:
         d.update(extra)
@@ -209,7 +216,8 @@ def list_for_student(s: Session, ident: Identity) -> list[dict]:
     q = select(Contest).where(Contest.status == "published",
                               or_(Contest.college_id.is_(None),
                                   Contest.college_id == (sl or {}).get("college_id", "")))
-    rows = s.execute(q.order_by(Contest.starts_at.desc()).limit(100)).scalars().all()
+    rows = [c for c in s.execute(q.order_by(Contest.starts_at.desc()).limit(100)).scalars()
+            if _student_sees(c, sl, s)]
     mine = set(s.execute(select(ContestEntry.contest_id).where(
         ContestEntry.user_id == ident.user_id)).scalars())
     return [out(c, {"joined": c.id in mine}) for c in rows]
@@ -221,7 +229,7 @@ def _visible(s: Session, ident: Identity, c: Contest) -> None:
                 or c.college_id in (ident.college_ids or [])):
             raise NotFound("Contest not found", code="contest_not_found")
         return
-    if not _student_sees(c, _asg.learner_slice(ident.user_id)):
+    if not _student_sees(c, _asg.learner_slice(ident.user_id), s):
         raise NotFound("Contest not found", code="contest_not_found")
 
 
@@ -249,7 +257,7 @@ def detail(s: Session, ident: Identity, cid: str) -> dict:
 def join(s: Session, ident: Identity, cid: str) -> dict:
     c = _get(s, cid)
     sl = _asg.learner_slice(ident.user_id)
-    if not _student_sees(c, sl):
+    if not _student_sees(c, sl, s):
         raise NotFound("Contest not found", code="contest_not_found")
     if phase(c) == "ended":
         raise Conflict("This contest has ended", code="contest_ended")

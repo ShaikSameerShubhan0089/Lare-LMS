@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-EventType = Literal["workshop", "hackathon", "bootcamp", "internship"]
+EventType = Literal["workshop", "hackathon", "bootcamp", "internship", "crt", "fdp", "sdp", "seminar"]
 _DATE = r"^\d{4}-\d{2}-\d{2}$"
 _URL = r"^https?://\S+$"
 

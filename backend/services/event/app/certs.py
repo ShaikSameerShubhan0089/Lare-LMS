@@ -242,7 +242,9 @@ def render_pdf(s: Session, x: Certificate, ev: Event, pdf: Pdf | None = None) ->
     pdf.line(W / 2 - 220, H - 232, W / 2 + 220, H - 232, gold, 1.2)
     pdf.text(W / 2, H - 252, f"Roll No. {x.roll_no}", 11, "F1", "center", (0.35, 0.38, 0.45))
     kind = {"workshop": "the workshop", "hackathon": "the hackathon", "bootcamp": "the bootcamp",
-            "internship": "the internship"}.get(ev.type, "the event")
+            "internship": "the internship", "crt": "the campus recruitment training",
+            "fdp": "the faculty development programme", "sdp": "the skill development programme",
+            "seminar": "the seminar"}.get(ev.type, "the event")
     verb = "participated in" if x.type == "participation" else "has been recognised in"
     body = f"has successfully {verb} {kind} “{ev.name}”, held from {_fmt_dates(ev)}" \
         + (f" at {ev.venue}" if ev.venue else "") + "."
