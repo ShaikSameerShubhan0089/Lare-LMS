@@ -5,7 +5,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-EventType = Literal["workshop", "hackathon", "bootcamp", "internship", "crt", "fdp", "sdp", "seminar"]
+EventType = Literal["workshop", "hackathon", "bootcamp", "internship", "crt", "fdp", "sdp", "seminar",
+                    # other college activities, each with its own IQAC file (activity_types.py)
+                    "guest_lecture", "career_guidance", "entrepreneurship", "alumni", "conference",
+                    "industrial_visit", "technical", "non_technical", "cultural", "sports",
+                    "nss", "ncc", "extension", "awareness", "celebration"]
 _DATE = r"^\d{4}-\d{2}-\d{2}$"
 _URL = r"^https?://\S+$"
 
@@ -371,7 +375,7 @@ class PhotoIn(BaseModel):
     caption: str | None = Field(default=None, max_length=255)
     data_url: str = Field(min_length=20, max_length=4_000_000)
     # Place in the IQAC workshop file; None = general gallery.
-    section: Literal["permission", "circular", "poster", "inauguration", "day", "closing"] | None = None
+    section: str | None = Field(default=None, pattern=r"^[a-z_]{2,16}$")
     day_no: int | None = Field(default=None, ge=1, le=60)
 
 

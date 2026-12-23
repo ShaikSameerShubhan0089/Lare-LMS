@@ -37,7 +37,17 @@ PLATFORM = ("super_admin", "company_admin")
 CAPACITY = ("crt", "sdp", "workshop", "seminar", "bootcamp")
 TYPE_LABEL = {"crt": "Campus recruitment training", "sdp": "Skill development programme", "fdp": "Faculty development programme",
               "workshop": "Workshop", "seminar": "Seminar", "bootcamp": "Bootcamp", "hackathon": "Hackathon",
-              "internship": "Internship"}
+              "internship": "Internship", "guest_lecture": "Guest lecture", "career_guidance": "Career guidance",
+              "entrepreneurship": "Entrepreneurship / IPR talk", "alumni": "Alumni interaction", "conference": "Conference",
+              "industrial_visit": "Industrial / field visit", "technical": "Technical event", "non_technical": "Non-technical event",
+              "cultural": "Cultural programme", "sports": "Sports and games", "nss": "NSS", "ncc": "NCC",
+              "extension": "Outreach / social service", "awareness": "Awareness programme", "celebration": "Commemorative day"}
+# Other college activities (each also has its own IQAC activity file in the event module).
+EXTENSION = ("nss", "ncc", "extension")
+SPORTS_CULTURE = ("sports", "cultural", "non_technical", "technical")
+VISITS = ("industrial_visit",)
+TALKS = ("guest_lecture", "seminar", "alumni", "entrepreneurship", "conference", "career_guidance")
+VALUES = ("awareness", "celebration")
 
 # (key, sheet title, NAAC metric, NBA criterion)
 SECTIONS = [
@@ -49,6 +59,11 @@ SECTIONS = [
     ("fdp", "6.3 Faculty development", "6.3.3 / 6.3.4", "Criterion 5.7 (faculty development)"),
     ("projects", "Student projects", "1.3.4 (projects)", "Criterion 3 / 4.6 (student projects)"),
     ("innovation", "3.2 Patents and start-ups", "3.2.2 / 3.4 (IPR, start-ups)", "Criterion 4.6.2 / 5.8 (innovation, IPR)"),
+    ("extension", "3.3 Extension and outreach", "3.3 (NSS / NCC, outreach)", "Criterion 9 (social activities)"),
+    ("sports_culture", "5.3.3 Sports and cultural", "5.3.3 (programmes organised)", "Criterion 4.6 / 9 (co- and extra-curricular)"),
+    ("visits", "1.3.4 Industrial visits", "1.3.4 / 3.5 (field trips)", "Criterion 2.2.5 (industrial tours)"),
+    ("talks", "1.3 Expert talks and seminars", "1.3 / 3.2.2 / 5.1.4", "Criterion 2.2.4 (expert lectures)"),
+    ("values", "7.1 Values and commemorations", "7.1 (gender, values, days)", "Criterion 9 (awareness)"),
 ]
 
 
@@ -173,6 +188,9 @@ def build(s: Session, ident, college_id: str | None, frm: str | None, to: str | 
     sheets["value_added"] = (EVENT_HEAD, [_event_row(e) for e in value])
     sheets["capacity"] = (EVENT_HEAD, [_event_row(e) for e in evs if e["type"] in CAPACITY])
     sheets["fdp"] = (EVENT_HEAD, [_event_row(e) for e in evs if e["type"] == "fdp"])
+    for key, kinds in (("extension", EXTENSION), ("sports_culture", SPORTS_CULTURE), ("visits", VISITS),
+                       ("talks", TALKS), ("values", VALUES)):
+        sheets[key] = (EVENT_HEAD, [_event_row(e) for e in evs if e["type"] in kinds])
 
     # publications
     papers = {p.id: p for p in s.execute(select(ResearchPaper).where(ResearchPaper.college_id == college)).scalars()}
@@ -221,6 +239,8 @@ def build(s: Session, ident, college_id: str | None, frm: str | None, to: str | 
         ["Placement readiness (students at or above 60)", "", n_ready, f"of {len(ready)} active students"],
     ]
     for e in evs:
+        if e["type"] == "career_guidance":
+            career.append([f"Career guidance: {e['name']}", e["sessions"], e["enrolled"], e["start_date"]])
         if e["type"] == "crt":
             career.append([f"CRT: {e['name']}", e["sessions"], e["attended"],
                            f"Pre {e['pre']}% to post {e['post']}%" if e["gain"] is not None else ""])
@@ -292,6 +312,15 @@ def build(s: Session, ident, college_id: str | None, frm: str | None, to: str | 
         ["Competition entries and awards", "5.3", len(comp), ""],
         ["Faculty development programmes", "6.3", len(sheets["fdp"][1]), sum(e["enrolled"] for e in evs if e["type"] == "fdp")],
         ["Student projects", "1.3.4", len(proj), ""],
+        ["Extension and outreach programmes (NSS / NCC)", "3.3", len(sheets["extension"][1]),
+         sum(e["enrolled"] for e in evs if e["type"] in EXTENSION)],
+        ["Sports and cultural programmes organised", "5.3.3", len(sheets["sports_culture"][1]),
+         sum(e["enrolled"] for e in evs if e["type"] in SPORTS_CULTURE)],
+        ["Industrial / field visits", "1.3.4", len(sheets["visits"][1]), sum(e["enrolled"] for e in evs if e["type"] in VISITS)],
+        ["Expert talks, seminars and conferences", "1.3 / 3.2.2", len(sheets["talks"][1]),
+         sum(e["enrolled"] for e in evs if e["type"] in TALKS)],
+        ["Awareness programmes and commemorative days", "7.1", len(sheets["values"][1]),
+         sum(e["enrolled"] for e in evs if e["type"] in VALUES)],
         ["Patents filed, published or granted", "3.2 / 3.4", sum(1 for r in inn if r[1] == "Patent"), ""],
         ["Start-ups incubated, registered or funded", "3.2 / 3.4", sum(1 for r in inn if r[1] == "Startup"), ""],
     ]

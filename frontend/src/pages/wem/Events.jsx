@@ -6,7 +6,7 @@ import { api, wem } from "../../lib/api.js";
 import { useAuth } from "../../lib/auth.jsx";
 import { Button, Card, Field, Input } from "../../components/ui/primitives.jsx";
 import { EmptyState, Loading, PageHeader } from "../../components/ui/states.jsx";
-import { ErrorBox, Note, ROLE_LABEL, Select, StateBadge, TextArea, fmtDate, useAction, useLoad } from "./kit.jsx";
+import { ACTIVITY_GROUPS, ErrorBox, Note, ROLE_LABEL, Select, StateBadge, TextArea, fmtDate, useAction, useLoad } from "./kit.jsx";
 
 const PLATFORM = ["super_admin", "company_admin"];
 
@@ -120,7 +120,9 @@ function CreateEvent({ onDone }) {
         <Field label="Event name"><Input value={f.name} onChange={set("name")} required minLength={3} /></Field>
         <Field label="Type">
           <Select value={f.type} onChange={set("type")} className="w-full">
-            {[["workshop", "Workshop"], ["hackathon", "Hackathon"], ["bootcamp", "Bootcamp"], ["internship", "Internship"], ["crt", "CRT (campus recruitment training)"], ["fdp", "FDP (faculty development)"], ["sdp", "SDP (skill development)"], ["seminar", "Seminar"]].map(([t, l]) => <option key={t} value={t}>{l}</option>)}
+            {ACTIVITY_GROUPS.map(([g, list]) => (
+              <optgroup key={g} label={g}>{list.map(([t, l]) => <option key={t} value={t}>{l}</option>)}</optgroup>
+            ))}
           </Select>
         </Field>
         <Field label="Branches" hint="Comma separated, e.g. CSE, ECE"><Input value={f.branches} onChange={set("branches")} /></Field>
