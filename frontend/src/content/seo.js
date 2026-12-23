@@ -72,6 +72,12 @@ export const PUBLIC_PAGES = {
     ld: [crumbs(["Programme", "/programme"])],
     h1: "Four years, built progressively",
   },
+  "/showcase": {
+    title: "Student project showcase — LARE",
+    desc: "Final-year and hackathon projects built by engineering students on LARE and approved by their colleges, with live demos and code.",
+    ld: [crumbs(["Project showcase", "/showcase"])],
+    h1: "Student project showcase",
+  },
   "/about": {
     title: "About LARE — Lare Consulting and Technologies & LARE Cloud Solutions",
     desc: "Lare Consulting and Technologies delivers software, applied AI, cloud and data work. Its subsidiary LARE Cloud Solutions builds and runs LARE Learn and LARE Hire.",
@@ -117,6 +123,7 @@ export const SITEMAP = [
   ["/products", "monthly", "0.9"],
   ["/programme", "monthly", "0.8"],
   ["/about", "monthly", "0.8"],
+  ["/showcase", "weekly", "0.7"],
   ["/leadership", "monthly", "0.8"],
   ...LEADERSHIP.map((p) => [`/leadership/${p.slug}`, "monthly", "0.7"]),
   ["/learn/register", "monthly", "0.7"],

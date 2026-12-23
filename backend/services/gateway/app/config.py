@@ -57,6 +57,7 @@ class GatewayConfig(BaseConfig):
         "/lms/v1/learners": "lms-learner",
         "/lms/v1/roster": "lms-learner",       # hierarchical roster analytics
         "/lms/v1/placement": "lms-learner",    # placement readiness analytics
+        "/lms/v1/jobs": "lms-learner",         # offers, onboarding, soft skills, LinkedIn
         "/lms/v1/students": "lms-learner",     # student dashboard + roadmap + resources
         "/lms/v1/curricula": "lms-curriculum",
         "/lms/v1/years": "lms-curriculum",
@@ -86,6 +87,8 @@ class GatewayConfig(BaseConfig):
         "/lms/v1/leagues": "lms-assessment",                # inter-college coding league
         "/lms/v1/research": "lms-learner",                  # literature, papers, publications
         "/lms/v1/accreditation": "lms-learner",             # NAAC / NBA evidence export
+        "/lms/v1/innovation": "lms-learner",                # patent and startup track
+        "/lms/v1/academics": "lms-learner",                 # core CS tracks, doubts, notes, classes, calendar
         "/lms/v1/syllabi": "lms-curriculum",                # university syllabus mapping
         "/lms/v1/exam-prep": "lms-curriculum",              # semester exam preparation
         "/verify/wallet": "lms-assessment",

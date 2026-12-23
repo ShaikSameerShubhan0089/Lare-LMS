@@ -9,7 +9,7 @@ from __future__ import annotations
 from flask import Blueprint, current_app, request
 from pydantic import ValidationError
 
-from lare_common.auth_context import current_identity, require_roles
+from lare_common.auth_context import current_identity, learner_in_scope, require_roles
 from lare_common.errors import BadRequest, Forbidden, NotFound
 from lare_common.file_client import FileClient
 from lare_common.responses import created, ok
@@ -21,6 +21,8 @@ bp = Blueprint("certification", __name__)
 
 WRITE = ("super_admin", "company_admin")
 STAFF = ("super_admin", "company_admin", "college_admin", "trainer")
+# Staff who may view a learner's certificates, each only within their own scope.
+VIEWERS = (*STAFF, "principal", "dean", "hod", "faculty", "tpo")
 
 _FILES = FileClient("lms-certification")
 
@@ -82,9 +84,10 @@ def certificate_pdf(cert_id):
 @bp.get("/lms/v1/certificates/for/<learner_id>")
 def for_learner(learner_id):
     ident = current_identity()
-    if not ident.has_role(*STAFF) and ident.user_id != learner_id:
-        raise Forbidden("Not permitted")
     with _db().session() as s:
+        if ident.user_id != learner_id and not (
+                ident.has_role(*VIEWERS) and learner_in_scope(s, learner_id, ident)):
+            raise Forbidden("Not permitted")
         return ok(_svc().for_learner(s, learner_id))
 
 

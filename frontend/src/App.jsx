@@ -33,6 +33,10 @@ const Wallet = lazy(() => import("./pages/Wallet.jsx"));
 const Assignments = lazy(() => import("./pages/Assignments.jsx"));
 const AssignmentStudio = lazy(() => import("./pages/AssignmentStudio.jsx"));
 const AptitudeLadder = lazy(() => import("./pages/AptitudeLadder.jsx"));
+const AptitudePractice = lazy(() => import("./pages/AptitudePractice.jsx"));
+const Careers = lazy(() => import("./pages/Careers.jsx"));
+const Innovation = lazy(() => import("./pages/Innovation.jsx"));
+const Academics = lazy(() => import("./pages/Academics.jsx"));
 const ExamPrep = lazy(() => import("./pages/ExamPrep.jsx"));
 const SyllabusStudio = lazy(() => import("./pages/SyllabusStudio.jsx"));
 const ResumeBuilder = lazy(() => import("./pages/ResumeBuilder.jsx"));
@@ -84,6 +88,8 @@ const WemQrScreen = lazy(() => import("./pages/wem/QrScreen.jsx"));
 const WemStaff = lazy(() => import("./pages/wem/Staff.jsx"));
 const WemSignatures = lazy(() => import("./pages/wem/Signatures.jsx"));
 const WemVerify = lazy(() => import("./pages/wem/Verify.jsx"));
+const WemShowcase = lazy(() => import("./pages/wem/Showcase.jsx"));
+const WemIdeas = lazy(() => import("./pages/wem/IdeaBank.jsx"));
 import { AppShell } from "./components/layout/AppShell.jsx";
 
 // Pages load on demand (code splitting): a student never downloads the recruiter
@@ -130,7 +136,10 @@ function Protected({ children, product, bare, roles, skipGate }) {
 
 // Staff role sets — the same ones the backend enforces on the matching routes.
 const DRIVE_STAFF = ["super_admin", "company_admin", "recruiter", "college_admin"];
-const LMS_STAFF = ["super_admin", "college_admin", "trainer", "content_manager"];
+const LMS_STAFF = ["super_admin", "company_admin", "college_admin", "trainer", "content_manager"];
+// Access IDs: college coordinators and the placement officer manage them;
+// trainers can look up their sections' codes.
+const ACCESS_ROLES = ["super_admin", "company_admin", "college_admin", "tpo", "trainer"];
 
 // Platform administration (RBAC, and later the Super Admin portal). The backend
 // enforces the actual capability via granular permissions; this is the coarse
@@ -140,6 +149,9 @@ const PLATFORM_ADMIN = ["super_admin", "company_admin"];
 const lms = (el) => <Protected product="lms">{el}</Protected>;
 const lmsStaff = (el) => (
   <Protected product="lms" roles={LMS_STAFF}>{el}</Protected>
+);
+const accessAdmin = (el) => (
+  <Protected product="lms" roles={ACCESS_ROLES}>{el}</Protected>
 );
 const platformAdmin = (el) => (
   <Protected product="lms" roles={PLATFORM_ADMIN}>{el}</Protected>
@@ -211,11 +223,13 @@ export default function App() {
       <Route path="/verify/wallet/:verifyId" element={<WalletVerify />} />
       <Route path="/verify/:verifyId" element={<CertificateVerify />} />
       <Route path="/wem/join/:code" element={<WemJoin />} />
+      <Route path="/showcase" element={<WemShowcase />} />
       <Route path="/wem/verify" element={<WemVerify />} />
       <Route path="/wem/verify/:no" element={<WemVerify />} />
 
       {/* ================= Workshops & events (LARE Learn) ================= */}
       <Route path="/wem" element={wemPage(<WemEvents />)} />
+      <Route path="/wem/ideas" element={wemPage(<WemIdeas />)} />
       <Route path="/wem/events/:id" element={wemPage(<WemHub />)} />
       <Route path="/wem/events/:id/manage" element={wemPage(<WemManage />)} />
       <Route path="/wem/messages" element={wemPage(<WemMessages />)} />
@@ -248,7 +262,7 @@ export default function App() {
       <Route path="/lms/admin" element={lmsStaff(<AdminConsole />)} />
       <Route path="/lms/curriculum" element={lmsStaff(<CurriculumStudio />)} />
       <Route path="/lms/trainer" element={lmsStaff(<TrainerConsole />)} />
-      <Route path="/lms/access-codes" element={lmsStaff(<AccessCodes />)} />
+      <Route path="/lms/access-codes" element={accessAdmin(<AccessCodes />)} />
       <Route path="/lms/roles" element={platformAdmin(<RolesPermissions />)} />
       <Route path="/lms/users" element={platformAdmin(<UserManagement />)} />
       <Route path="/lms/institution-analytics" element={analyticsView(<AnalyticsExplorer />)} />
@@ -259,6 +273,10 @@ export default function App() {
       <Route path="/lms/contest-studio" element={contentAuthor(<ContestStudio />)} />
       <Route path="/lms/assignments" element={lms(<Assignments />)} />
       <Route path="/lms/aptitude" element={lms(<AptitudeLadder />)} />
+      <Route path="/lms/aptitude-practice" element={lms(<AptitudePractice />)} />
+      <Route path="/lms/offers" element={lms(<Careers />)} />
+      <Route path="/lms/innovation" element={lms(<Innovation />)} />
+      <Route path="/lms/academics" element={lms(<Academics />)} />
       <Route path="/lms/exam-prep" element={lms(<ExamPrep />)} />
       <Route path="/lms/resume" element={lms(<ResumeBuilder />)} />
       <Route path="/lms/interview-prep" element={lms(<InterviewPrep />)} />

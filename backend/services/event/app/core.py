@@ -27,7 +27,7 @@ from .models import (
 log = logging.getLogger("lare-wem")
 
 PLATFORM_ADMIN = {"super_admin", "company_admin"}
-EVENT_ROLES = ("admin", "hod", "event_coordinator", "trainer", "mentor", "judge")
+EVENT_ROLES = ("admin", "hod", "event_coordinator", "trainer", "mentor", "judge", "industry_mentor")
 STAFF = {"admin", "hod", "event_coordinator", "trainer", "mentor", "judge"}
 
 STATES = ["draft", "registration_open", "teams_locked", "projects_open", "in_progress",
@@ -370,6 +370,8 @@ def can_see_team(s: Session, c: Ctx, team: Team) -> bool:
     if c.has("admin", "hod", "event_coordinator", "trainer"):
         return True
     if "mentor" in c.roles and team.mentor_user_id == c.user_id:
+        return True
+    if "industry_mentor" in c.roles and team.industry_mentor_id == c.user_id:
         return True
     if "judge" in c.roles:
         from .models import JudgeAssignment

@@ -43,8 +43,13 @@ def create():
         return created(_svc().out(_svc().create(s, data)))
 
 
+# The roster read is clipped to the caller's scope, so college leadership,
+# HODs, faculty and the placement officer each see only their own students.
+ROSTER = (*READ, "principal", "dean", "hod", "faculty", "tpo")
+
+
 @bp.get("/lms/v1/learners")
-@require_roles(*READ)
+@require_roles(*ROSTER)
 def list_learners():
     college_id = request.args.get("college_id")
     limit = min(int(request.args.get("limit", 50)), 500)
@@ -643,6 +648,13 @@ def rs_paper_version(pid, n):
         return ok(_rs.version(s, current_identity(), pid, n))
 
 
+@bp.get(RS + "/papers/<pid>/originality")
+@require_roles(*_RS_ALL)
+def rs_paper_originality(pid):
+    with _db().session() as s:
+        return ok(_rs.originality(s, current_identity(), pid))
+
+
 @bp.post(RS + "/papers/<pid>/ai-review")
 @require_roles(*_RS_ALL)
 def rs_paper_ai_review(pid):
@@ -740,3 +752,541 @@ def acc_export():
     with _db().session() as s:
         data, name = _acc.workbook(s, current_identity(), a.get("college_id"), a.get("from"), a.get("to"))
         return _file(data, name, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+# ---------------------------------------------------------------- careers: offers, soft skills, LinkedIn
+from . import careers as _car  # noqa: E402
+from .schemas import (  # noqa: E402
+    BulkTaskIn, LinkedinIn, OfferIn, OfferTaskIn, OfferTaskSetIn, OfferVerifyIn, SoftQuizIn,
+)
+
+CR = "/lms/v1/jobs"
+
+
+@bp.get(CR + "/offers/me")
+@require_roles("student")
+def offers_mine():
+    with _db().session() as s:
+        return ok(_car.my_offers(s, current_identity()))
+
+
+@bp.post(CR + "/offers")
+@require_roles("student")
+def offers_add():
+    data = _parse(OfferIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_car.add_offer(s, current_identity(), data))
+
+
+@bp.patch(CR + "/offers/<oid>")
+@require_roles("student")
+def offers_patch(oid):
+    data = _parse(OfferIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_car.patch_offer(s, current_identity(), oid, data))
+
+
+@bp.delete(CR + "/offers/<oid>")
+@require_roles("student")
+def offers_delete(oid):
+    with _db().session() as s:
+        _car.delete_offer(s, current_identity(), oid)
+        return ok({"deleted": True})
+
+
+@bp.post(CR + "/offers/<oid>/tasks")
+@require_roles("student", *_car.STAFF)
+def offers_add_task(oid):
+    data = _parse(OfferTaskIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_car.add_task(s, current_identity(), oid, data))
+
+
+@bp.patch(CR + "/offers/<oid>/tasks/<tid>")
+@require_roles("student")
+def offers_set_task(oid, tid):
+    data = _parse(OfferTaskSetIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_car.set_task(s, current_identity(), oid, tid, data.done))
+
+
+@bp.delete(CR + "/offers/<oid>/tasks/<tid>")
+@require_roles("student")
+def offers_delete_task(oid, tid):
+    with _db().session() as s:
+        return ok(_car.set_task(s, current_identity(), oid, tid, None, remove=True))
+
+
+@bp.get(CR + "/offers")
+@require_roles(*_car.STAFF)
+def offers_staff():
+    a = request.args
+    with _db().session() as s:
+        return ok(_car.staff_list(s, current_identity(), a.get("college_id") or None,
+                                  a.get("status") or None, a.get("verified") or None))
+
+
+@bp.post(CR + "/offers/<oid>/verify")
+@require_roles(*_car.STAFF)
+def offers_verify(oid):
+    data = _parse(OfferVerifyIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_car.verify(s, current_identity(), oid, data))
+
+
+@bp.post(CR + "/offers/bulk-task")
+@require_roles(*_car.STAFF)
+def offers_bulk_task():
+    data = _parse(BulkTaskIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_car.bulk_task(s, current_identity(), data))
+
+
+@bp.get(CR + "/placements")
+@require_roles(*_car.STAFF)
+def placements_summary():
+    with _db().session() as s:
+        return ok(_car.summary(s, current_identity(), request.args.get("college_id") or None))
+
+
+@bp.get(CR + "/placements/export")
+@require_roles(*_car.STAFF)
+def placements_export():
+    with _db().session() as s:
+        data, name = _car.workbook(s, current_identity(), request.args.get("college_id") or None)
+    return _file(data, name, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@bp.get(CR + "/soft-skills")
+@require_roles("student")
+def soft_modules():
+    with _db().session() as s:
+        return ok(_car.modules(s, current_identity()))
+
+
+@bp.get(CR + "/soft-skills/summary")
+@require_roles(*_car.STAFF, "trainer")
+def soft_summary():
+    with _db().session() as s:
+        return ok(_car.soft_summary(s, current_identity(), request.args.get("college_id") or None))
+
+
+@bp.get(CR + "/soft-skills/<key>")
+@require_roles("student", *_car.STAFF, "trainer")
+def soft_module(key):
+    return ok(_car.module(key))
+
+
+@bp.post(CR + "/soft-skills/<key>/quiz")
+@require_roles("student")
+def soft_quiz(key):
+    data = _parse(SoftQuizIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_car.submit_quiz(s, current_identity(), key, data.answers))
+
+
+@bp.post(CR + "/linkedin-review")
+@require_roles("student")
+def linkedin_review():
+    data = _parse(LinkedinIn, request.get_json(silent=True))
+    return ok(_car.linkedin_review(data.headline, data.about))
+
+
+# ---------------------------------------------------------------- patent and startup track
+from . import innovation as _inn  # noqa: E402
+from .schemas import (  # noqa: E402
+    InnovationIn, InnovationMemberIn, InnovationMilestoneIn, InnovationReviewIn, InnovationSubmitIn, InnovationVerifyIn,
+)
+
+IN = "/lms/v1/innovation"
+_IN_ALL = ("student", "tpo", *_inn.CELL)
+
+
+@bp.get(IN + "/cases/me")
+@require_roles("student")
+def inn_mine():
+    with _db().session() as s:
+        return ok(_inn.mine(s, current_identity()))
+
+
+@bp.post(IN + "/cases")
+@require_roles("student")
+def inn_create():
+    data = _parse(InnovationIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_inn.create(s, current_identity(), data))
+
+
+@bp.get(IN + "/cases")
+@require_roles("tpo", *_inn.CELL)
+def inn_queue():
+    a = request.args
+    with _db().session() as s:
+        return ok(_inn.queue(s, current_identity(), a.get("status"), a.get("track")))
+
+
+@bp.get(IN + "/cases/<cid>")
+@require_roles(*_IN_ALL)
+def inn_get(cid):
+    with _db().session() as s:
+        return ok(_inn.get(s, current_identity(), cid))
+
+
+@bp.put(IN + "/cases/<cid>")
+@require_roles("student")
+def inn_save(cid):
+    data = _parse(InnovationIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_inn.save(s, current_identity(), cid, data))
+
+
+@bp.delete(IN + "/cases/<cid>")
+@require_roles("student")
+def inn_delete(cid):
+    with _db().session() as s:
+        _inn.delete(s, current_identity(), cid)
+        return ok({"deleted": True})
+
+
+@bp.post(IN + "/cases/<cid>/members")
+@require_roles("student")
+def inn_add_member(cid):
+    data = _parse(InnovationMemberIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_inn.add_member(s, current_identity(), cid, data.roll_no))
+
+
+@bp.delete(IN + "/cases/<cid>/members/<uid>")
+@require_roles("student")
+def inn_remove_member(cid, uid):
+    with _db().session() as s:
+        return ok(_inn.remove_member(s, current_identity(), cid, uid))
+
+
+@bp.post(IN + "/cases/<cid>/submit")
+@require_roles("student")
+def inn_submit(cid):
+    data = _parse(InnovationSubmitIn, request.get_json(silent=True) or {})
+    with _db().session() as s:
+        return ok(_inn.submit(s, current_identity(), cid, data.note))
+
+
+@bp.post(IN + "/cases/<cid>/advice")
+@require_roles(*_IN_ALL)
+def inn_advice(cid):
+    with _db().session() as s:
+        return ok(_inn.ai_advice(s, current_identity(), cid))
+
+
+@bp.get(IN + "/prior-art")
+@require_roles(*_IN_ALL)
+def inn_prior_art():
+    return ok(_inn.prior_art_links(request.args.get("q", "")))
+
+
+@bp.post(IN + "/cases/<cid>/take")
+@require_roles(*_inn.CELL)
+def inn_take(cid):
+    name = (request.get_json(silent=True) or {}).get("name")
+    with _db().session() as s:
+        return ok(_inn.take_up(s, current_identity(), cid, name if isinstance(name, str) else None))
+
+
+@bp.post(IN + "/cases/<cid>/review")
+@require_roles(*_inn.CELL)
+def inn_review(cid):
+    data = _parse(InnovationReviewIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_inn.review(s, current_identity(), cid, data))
+
+
+@bp.post(IN + "/cases/<cid>/milestones")
+@require_roles("student", *_inn.CELL)
+def inn_milestone(cid):
+    data = _parse(InnovationMilestoneIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_inn.add_milestone(s, current_identity(), cid, data))
+
+
+@bp.patch(IN + "/cases/<cid>/milestones/<mid>")
+@require_roles(*_inn.CELL)
+def inn_verify(cid, mid):
+    data = _parse(InnovationVerifyIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_inn.verify_milestone(s, current_identity(), cid, mid, data.verified))
+
+
+@bp.delete(IN + "/cases/<cid>/milestones/<mid>")
+@require_roles("student", *_inn.CELL)
+def inn_milestone_delete(cid, mid):
+    with _db().session() as s:
+        return ok(_inn.delete_milestone(s, current_identity(), cid, mid))
+
+
+@bp.get(IN + "/cases/<cid>/disclosure")
+@require_roles(*_IN_ALL)
+def inn_disclosure(cid):
+    with _db().session() as s:
+        data, name = _inn.disclosure_docx(s, current_identity(), cid)
+    return _file(data, name, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
+@bp.get(IN + "/summary")
+@require_roles("tpo", *_inn.CELL)
+def inn_summary():
+    with _db().session() as s:
+        return ok(_inn.summary(s, current_identity(), request.args.get("college_id")))
+
+
+@bp.get(IN + "/register")
+@require_roles("tpo", *_inn.CELL)
+def inn_register():
+    with _db().session() as s:
+        data, name = _inn.register(s, current_identity(), request.args.get("college_id"))
+    return _file(data, name, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+# ---------------------------------------------------------------- academics
+from . import academics as _ac  # noqa: E402
+from .schemas import (  # noqa: E402
+    AiAnswerIn, CalendarIn, CardReviewIn, ClassIn, CoreQuizIn, DoubtAnswerIn, DoubtIn, ExplainIn, StudyDeckIn,
+)
+
+AC = "/lms/v1/academics"
+_AC_ALL = ("student", "tpo", *_ac.STAFF)
+
+
+@bp.get(AC + "/core")
+@require_roles(*_AC_ALL)
+def ac_tracks():
+    with _db().session() as s:
+        return ok(_ac.tracks(s, current_identity()))
+
+
+@bp.get(AC + "/core/<track>/<key>")
+@require_roles(*_AC_ALL)
+def ac_topic(track, key):
+    with _db().session() as s:
+        return ok(_ac.topic_detail(s, current_identity(), track, key))
+
+
+@bp.post(AC + "/core/<track>/<key>/quiz")
+@require_roles("student")
+def ac_quiz(track, key):
+    data = _parse(CoreQuizIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_ac.submit_core(s, current_identity(), track, key, data.answers))
+
+
+@bp.get(AC + "/alerts/me")
+@require_roles("student")
+def ac_my_alerts():
+    with _db().session() as s:
+        return ok(_ac.my_alerts(s, current_identity()))
+
+
+@bp.get(AC + "/alerts")
+@require_roles(*_ac.STAFF)
+def ac_alerts():
+    with _db().session() as s:
+        return ok(_ac.mentor_alerts(s, current_identity(), request.args.get("all") == "1"))
+
+
+@bp.patch(AC + "/alerts/<aid>")
+@require_roles(*_AC_ALL)
+def ac_alert_mark(aid):
+    body = request.get_json(silent=True) or {}
+    resolved = body.get("resolved") if isinstance(body.get("resolved"), bool) else None
+    with _db().session() as s:
+        return ok(_ac.mark_alert(s, current_identity(), aid, resolved))
+
+
+@bp.get(AC + "/subjects")
+@require_roles(*_AC_ALL)
+def ac_subjects():
+    return ok(_ac.subjects())
+
+
+@bp.get(AC + "/doubts")
+@require_roles(*_AC_ALL)
+def ac_doubts():
+    a = request.args
+    with _db().session() as s:
+        return ok(_ac.list_doubts(s, current_identity(), a.get("subject"), a.get("q"), a.get("status"),
+                                  a.get("mine") == "1", a.get("lesson")))
+
+
+@bp.post(AC + "/doubts")
+@require_roles(*_AC_ALL)
+def ac_doubt_create():
+    data = _parse(DoubtIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_ac.create_doubt(s, current_identity(), data))
+
+
+@bp.get(AC + "/doubts/<did>")
+@require_roles(*_AC_ALL)
+def ac_doubt(did):
+    with _db().session() as s:
+        return ok(_ac.get_doubt(s, current_identity(), did))
+
+
+@bp.delete(AC + "/doubts/<did>")
+@require_roles(*_AC_ALL)
+def ac_doubt_delete(did):
+    with _db().session() as s:
+        _ac.delete_post(s, current_identity(), did, None)
+        return ok({"deleted": True})
+
+
+@bp.post(AC + "/doubts/<did>/answers")
+@require_roles(*_AC_ALL)
+def ac_answer(did):
+    data = _parse(DoubtAnswerIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_ac.answer(s, current_identity(), did, data.body))
+
+
+@bp.post(AC + "/doubts/<did>/ai")
+@require_roles(*_AC_ALL)
+def ac_ai_answer(did):
+    data = _parse(AiAnswerIn, request.get_json(silent=True) or {})
+    with _db().session() as s:
+        return created(_ac.ai_answer(s, current_identity(), did, data.language))
+
+
+@bp.post(AC + "/doubts/<did>/answers/<aid>/accept")
+@require_roles(*_AC_ALL)
+def ac_accept(did, aid):
+    with _db().session() as s:
+        return ok(_ac.accept(s, current_identity(), did, aid))
+
+
+@bp.delete(AC + "/doubts/<did>/answers/<aid>")
+@require_roles(*_AC_ALL)
+def ac_answer_delete(did, aid):
+    with _db().session() as s:
+        _ac.delete_post(s, current_identity(), did, aid)
+        return ok({"deleted": True})
+
+
+@bp.post(AC + "/votes/<target_id>")
+@require_roles(*_AC_ALL)
+def ac_vote(target_id):
+    with _db().session() as s:
+        return ok(_ac.vote(s, current_identity(), target_id))
+
+
+@bp.get(AC + "/decks")
+@require_roles(*_AC_ALL)
+def ac_decks():
+    with _db().session() as s:
+        return ok(_ac.decks(s, current_identity()))
+
+
+@bp.post(AC + "/decks")
+@require_roles(*_AC_ALL)
+def ac_deck_create():
+    data = _parse(StudyDeckIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_ac.make_deck(s, current_identity(), data))
+
+
+@bp.get(AC + "/decks/<did>")
+@require_roles(*_AC_ALL)
+def ac_deck(did):
+    with _db().session() as s:
+        return ok(_ac.get_deck(s, current_identity(), did))
+
+
+@bp.delete(AC + "/decks/<did>")
+@require_roles(*_AC_ALL)
+def ac_deck_delete(did):
+    with _db().session() as s:
+        _ac.delete_deck(s, current_identity(), did)
+        return ok({"deleted": True})
+
+
+@bp.post(AC + "/decks/<did>/review")
+@require_roles(*_AC_ALL)
+def ac_deck_review(did):
+    data = _parse(CardReviewIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_ac.review_card(s, current_identity(), did, data.index, data.knew))
+
+
+@bp.post(AC + "/explain")
+@require_roles(*_AC_ALL)
+def ac_explain():
+    data = _parse(ExplainIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_ac.explain(s, current_identity(), data.text, data.language))
+
+
+@bp.get(AC + "/classes")
+@require_roles(*_AC_ALL)
+def ac_classes():
+    with _db().session() as s:
+        return ok(_ac.list_classes(s, current_identity(), request.args.get("scope")))
+
+
+@bp.post(AC + "/classes")
+@require_roles(*_ac.STAFF)
+def ac_class_create():
+    data = _parse(ClassIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_ac.save_class(s, current_identity(), None, data))
+
+
+@bp.patch(AC + "/classes/<cid>")
+@require_roles(*_ac.STAFF)
+def ac_class_patch(cid):
+    data = _parse(ClassIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_ac.save_class(s, current_identity(), cid, data))
+
+
+@bp.post(AC + "/classes/<cid>/join")
+@require_roles(*_AC_ALL)
+def ac_class_join(cid):
+    with _db().session() as s:
+        return ok(_ac.join_class(s, current_identity(), cid))
+
+
+@bp.get(AC + "/classes/<cid>/attendance")
+@require_roles(*_ac.STAFF)
+def ac_class_attendance(cid):
+    with _db().session() as s:
+        return ok(_ac.class_attendance(s, current_identity(), cid))
+
+
+@bp.get(AC + "/calendar")
+@require_roles(*_AC_ALL)
+def ac_calendar():
+    a = request.args
+    with _db().session() as s:
+        return ok(_ac.feed(s, current_identity(), a.get("from"), a.get("to")))
+
+
+@bp.post(AC + "/calendar")
+@require_roles(*_AC_ALL)
+def ac_calendar_add():
+    data = _parse(CalendarIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_ac.add_entry(s, current_identity(), data))
+
+
+@bp.delete(AC + "/calendar/<eid>")
+@require_roles(*_AC_ALL)
+def ac_calendar_delete(eid):
+    with _db().session() as s:
+        _ac.delete_entry(s, current_identity(), eid)
+        return ok({"deleted": True})
+
+
+@bp.get(AC + "/calendar.ics")
+@require_roles(*_AC_ALL)
+def ac_calendar_ics():
+    with _db().session() as s:
+        data = _ac.ics(s, current_identity())
+    return _file(data, "lare-calendar.ics", "text/calendar")

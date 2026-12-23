@@ -243,6 +243,38 @@ def manageable_branch_scopes(session, identity: "Identity | None" = None):
         return set()
 
 
+# Roles that held unscoped access to per-learner progress and certificates
+# before the college-scope check existed; kept working where the learner
+# schema can't be read (dev/sqlite runs one file per service).
+_LEGACY_LEARNER_VIEWERS = ("college_admin", "trainer")
+
+
+def learner_in_scope(session, learner_id: str, identity: "Identity | None" = None) -> bool:
+    """Whether the caller's data scope covers this learner.
+
+    ``learner_id`` may be the learner row id or the learner's user id (the
+    progress and certificate services key on either). Reads learner.learners
+    (one DB, LMS-internal), so a staff member only sees learners of their own
+    college, branch or section."""
+    from sqlalchemy import text
+    ident = identity or current_identity()
+    scope = ident.scope
+    if scope.unrestricted:
+        return True
+    if learner_id == ident.user_id:
+        return True
+    try:
+        row = session.execute(text(
+            "SELECT college_id, branch_id, cohort_id, user_id FROM learner.learners "
+            "WHERE id = :x OR user_id = :x LIMIT 1"), {"x": learner_id}).first()
+    except Exception:  # noqa: BLE001 — learner schema unavailable (dev/sqlite)
+        session.rollback()
+        return ident.has_role(*_LEGACY_LEARNER_VIEWERS)
+    if row is None:
+        return False
+    return scope.can_see(college_id=row[0], branch_id=row[1], cohort_id=row[2], user_id=row[3])
+
+
 def require_branch_scope(session, branch_scope: str, identity: "Identity | None" = None) -> None:
     """Raise Forbidden if the caller may not author for this audience."""
     allowed = manageable_branch_scopes(session, identity)

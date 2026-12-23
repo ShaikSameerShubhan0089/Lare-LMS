@@ -66,3 +66,25 @@ class HintIn(BaseModel):
     level: int = Field(ge=1, le=3)
     code: str = Field(default="", max_length=100_000)
 
+
+
+class SheetIn(BaseModel):
+    kind: str = Field(default="topic", pattern="^(topic|company)$")
+    title: str = Field(min_length=2, max_length=255)
+    company: str | None = Field(default=None, max_length=128)
+    description: str | None = Field(default=None, max_length=2000)
+    problem_ids: list[str] = Field(default_factory=list, max_length=200)
+    all_colleges: bool = False
+
+
+class SheetPatchIn(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=255)
+    company: str | None = Field(default=None, max_length=128)
+    description: str | None = Field(default=None, max_length=2000)
+    problem_ids: list[str] | None = Field(default=None, max_length=200)
+
+
+class HandlesIn(BaseModel):
+    codeforces: str | None = Field(default=None, max_length=40)
+    codechef: str | None = Field(default=None, max_length=40)
+    leetcode: str | None = Field(default=None, max_length=40)

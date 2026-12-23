@@ -4,7 +4,7 @@ from __future__ import annotations
 from flask import Blueprint, current_app, request
 from pydantic import ValidationError
 
-from lare_common.auth_context import current_identity, require_roles
+from lare_common.auth_context import current_identity, learner_in_scope, require_roles
 from lare_common.errors import BadRequest, Forbidden
 from lare_common.responses import created, ok
 
@@ -15,6 +15,8 @@ bp = Blueprint("progress", __name__)
 
 STAFF = ("super_admin", "company_admin", "college_admin", "trainer")
 READ = ("super_admin", "company_admin", "college_admin", "trainer", "student")
+# Staff who may read a learner's progress, each only within their own scope.
+VIEWERS = (*STAFF, "principal", "dean", "hod", "faculty", "tpo")
 
 
 def _svc() -> ProgressService:
@@ -82,27 +84,25 @@ def compute_year():
     return ok(result)
 
 
-def _scope_guard(learner_user_id_param: str):
-    """Students may read only their own progress; staff read any."""
+def _scope_guard(s, learner_id: str):
+    """Students read only their own progress; staff read learners in their scope."""
     ident = current_identity()
-    if ident.has_role(*STAFF):
+    if ident.user_id == learner_id:
         return
-    # For students, the learner_id in the path is expected to equal their user id
-    # in the simplest mapping; a full mapping resolves learner->user via Learner
-    # service. Here we enforce self-only by matching the query param.
-    if ident.user_id != learner_user_id_param:
-        raise Forbidden("Not permitted to view another learner's progress")
+    if ident.has_role(*VIEWERS) and learner_in_scope(s, learner_id, ident):
+        return
+    raise Forbidden("Not permitted to view this learner's progress")
 
 
 @bp.get("/lms/v1/progress/<learner_id>")
 def summary(learner_id):
-    _scope_guard(learner_id)
     with _db().session() as s:
+        _scope_guard(s, learner_id)
         return ok(_svc().summary(s, learner_id))
 
 
 @bp.get("/lms/v1/progress/<learner_id>/scorecard")
 def scorecard(learner_id):
-    _scope_guard(learner_id)
     with _db().session() as s:
+        _scope_guard(s, learner_id)
         return ok(_svc().scorecard(s, learner_id))

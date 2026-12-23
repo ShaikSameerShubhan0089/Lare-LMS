@@ -241,7 +241,7 @@ function RolesCard({ ev, admin }) {
             </Field>
             <Field label="Role">
               <Select value={pick.role} onChange={(e) => setPick({ ...pick, role: e.target.value })}>
-                {["admin", "hod", "event_coordinator", "trainer", "mentor", "judge"].map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+                {["admin", "hod", "event_coordinator", "trainer", "mentor", "judge", "industry_mentor"].map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
               </Select>
             </Field>
             <Button size="sm" disabled={busy || !pick.staff_id} onClick={() => {

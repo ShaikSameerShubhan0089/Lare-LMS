@@ -99,6 +99,20 @@ def file_download_url(file_id: str, owner_id: str) -> str | None:
 
 
 # ---------------------------------------------------------------- AI
+def ai_json(system: str, prompt: str, max_tokens: int = 800) -> dict | None:
+    """One JSON reply from the configured AI, or None when AI is off or fails.
+    Module-level so tests can replace it."""
+    try:
+        from lare_common.ai import build_client_from_env
+        parsed, res = build_client_from_env().complete_json(
+            system=system, messages=[{"role": "user", "content": prompt}], fallback=None, max_tokens=max_tokens)
+        if parsed is None or getattr(res, "stub", True) or not isinstance(parsed, dict):
+            return None
+        return parsed
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def ai_project_focuses(title: str, problem: str, others: list[str]) -> list[str] | None:
     try:
         out = _data(_C.post("platform-ai", "/ai/v1/complete", {

@@ -48,6 +48,7 @@ SECTIONS = [
     ("competitions", "5.3 Competitions and awards", "5.3.1 / 5.3.3", "Criterion 4.6.1 (participation)"),
     ("fdp", "6.3 Faculty development", "6.3.3 / 6.3.4", "Criterion 5.7 (faculty development)"),
     ("projects", "Student projects", "1.3.4 (projects)", "Criterion 3 / 4.6 (student projects)"),
+    ("innovation", "3.2 Patents and start-ups", "3.2.2 / 3.4 (IPR, start-ups)", "Criterion 4.6.2 / 5.8 (innovation, IPR)"),
 ]
 
 
@@ -275,6 +276,11 @@ def build(s: Session, ident, college_id: str | None, frm: str | None, to: str | 
                 proj.append([pr["title"], t.get("name"), names.get(t.get("event_id")), pr["status"], ", ".join(docs)])
     sheets["projects"] = (["Project", "Team", "Event", "Status", "Approved documents"], proj)
 
+    from . import innovation
+    inn = innovation.evidence_rows(s, college, a, b)
+    sheets["innovation"] = (["Idea", "Track", "Milestone", "Date", "Application / registration no", "Students",
+                             "Cell reviewer"], inn)
+
     summary = [
         ["Value-added programmes (30+ hours)", "1.3.2", len(value), sum(e["enrolled"] for e in value)],
         ["Research papers published", "3.3", len(pub_rows), len({au for r in pub_rows for au in r[1].split(", ") if au})],
@@ -286,6 +292,8 @@ def build(s: Session, ident, college_id: str | None, frm: str | None, to: str | 
         ["Competition entries and awards", "5.3", len(comp), ""],
         ["Faculty development programmes", "6.3", len(sheets["fdp"][1]), sum(e["enrolled"] for e in evs if e["type"] == "fdp")],
         ["Student projects", "1.3.4", len(proj), ""],
+        ["Patents filed, published or granted", "3.2 / 3.4", sum(1 for r in inn if r[1] == "Patent"), ""],
+        ["Start-ups incubated, registered or funded", "3.2 / 3.4", sum(1 for r in inn if r[1] == "Startup"), ""],
     ]
     return {"college_id": college, "college": name or college, "from": a, "to": b,
             "summary": [{"metric": r[0], "naac": r[1], "count": r[2], "students": r[3]} for r in summary],

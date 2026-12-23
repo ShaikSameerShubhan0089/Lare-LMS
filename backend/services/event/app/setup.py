@@ -250,7 +250,8 @@ def clone_event(s: Session, c: Ctx, data) -> Event:
 def session_out(se: EventSession) -> dict:
     return {"id": se.id, "event_id": se.event_id, "day_no": se.day_no, "code": se.code,
             "name": se.name, "starts_at": iso(se.starts_at), "ends_at": iso(se.ends_at),
-            "trainer_id": se.trainer_id, "status": se.status, "is_demo": se.is_demo,
+            "trainer_id": se.trainer_id, "room": se.room, "batch": se.batch,
+            "status": se.status, "is_demo": se.is_demo,
             "opened_at": iso(se.opened_at), "closed_at": iso(se.closed_at)}
 
 
@@ -408,6 +409,9 @@ def remove_role(s: Session, c: Ctx, role_id: str) -> None:
         for t in s.execute(select(Team).where(Team.event_id == c.event.id, Team.mentor_user_id == uid)).scalars():
             t.mentor_user_id = None
             messaging.sync_team_channel(s, c.event, t)
+    if r.role == "industry_mentor":
+        for t in s.execute(select(Team).where(Team.event_id == c.event.id, Team.industry_mentor_id == uid)).scalars():
+            t.industry_mentor_id = None
     s.delete(r)
     s.flush()
     messaging.on_staff_removed(s, c.event, uid)

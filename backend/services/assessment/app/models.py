@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from sqlalchemy import (
-    Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, UniqueConstraint,
+    Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -435,4 +435,70 @@ class PlagiarismFlag(Base):
     similarity: Mapped[float] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(16), default="pending")  # pending|confirmed|dismissed
     decided_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+# ---------------------------------------------------------------- aptitude practice
+class AptitudeTest(Base):
+    """A timed aptitude set: speed trainer, company-pattern mock, weekly test or
+    error-log retry. Questions with their keys stay on the server."""
+    __tablename__ = "aptitude_tests"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    learner_id: Mapped[str] = mapped_column(String(64), index=True)
+    college_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    name: Mapped[str | None] = mapped_column(String(255))
+    kind: Mapped[str] = mapped_column(String(12), index=True)  # speed|mock|weekly|errors
+    ref: Mapped[str] = mapped_column(String(64), index=True)   # topic key, pattern key or week
+    questions: Mapped[list] = mapped_column(JSON, default=list)
+    answers: Mapped[dict] = mapped_column(JSON, default=dict)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    correct: Mapped[int] = mapped_column(Integer, default=0)
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    score_pct: Mapped[float | None] = mapped_column(Float)
+    seconds: Mapped[int | None] = mapped_column(Integer)
+    sections: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class AptitudeError(Base):
+    """A question the student got wrong. It comes back in retries until solved."""
+    __tablename__ = "aptitude_errors"
+    __table_args__ = (UniqueConstraint("learner_id", "qkey", name="uq_aptitude_error"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    learner_id: Mapped[str] = mapped_column(String(64), index=True)
+    qkey: Mapped[str] = mapped_column(String(64))
+    topic_key: Mapped[str | None] = mapped_column(String(64))
+    question: Mapped[dict] = mapped_column(JSON, default=dict)
+    wrong_count: Mapped[int] = mapped_column(Integer, default=1)
+    last_wrong_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    solved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TopicVideo(Base):
+    """A concept video link a trainer adds to an aptitude topic."""
+    __tablename__ = "aptitude_topic_videos"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    topic_key: Mapped[str] = mapped_column(String(64), index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    url: Mapped[str] = mapped_column(String(1000))
+    college_id: Mapped[str | None] = mapped_column(String(64), index=True)  # None = every college
+    added_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class WritingAttempt(Base):
+    """Verbal writing practice (email, paragraph) graded by AI or by rules."""
+    __tablename__ = "writing_attempts"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    learner_id: Mapped[str] = mapped_column(String(64), index=True)
+    task_key: Mapped[str] = mapped_column(String(64))
+    text: Mapped[str] = mapped_column(Text)
+    score: Mapped[float] = mapped_column(Float)
+    feedback: Mapped[dict] = mapped_column(JSON, default=dict)
+    graded_by: Mapped[str] = mapped_column(String(8), default="rules")  # ai|rules
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

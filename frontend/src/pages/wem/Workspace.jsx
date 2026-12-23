@@ -5,7 +5,7 @@ import { ExternalLink, FileUp, GitBranch, Lightbulb, Plus, Trash2 } from "lucide
 import { api, wem } from "../../lib/api.js";
 import { Badge, Button, Card, Field, Input } from "../../components/ui/primitives.jsx";
 import { Loading } from "../../components/ui/states.jsx";
-import { ErrorBox, Note, Section, Select, Table, TextArea, fmtDate, useAction, useLoad } from "./kit.jsx";
+import { ErrorBox, IDEA_DRAFT_KEY, Note, Section, Select, Table, TextArea, fmtDate, useAction, useLoad } from "./kit.jsx";
 
 export async function uploadFile(file, purpose = "event") {
   const up = await api.requestUpload({ purpose, filename: file.name, mime: file.type || "application/octet-stream", size: file.size });
@@ -53,10 +53,16 @@ function ProjectCard({ d, ev, teamId, reload }) {
   const p = d.project || {};
   const canEdit = d.is_leader;
   const [edit, setEdit] = useState(!p.status && canEdit);
-  const [f, setF] = useState({
-    title: p.title || "", area: p.area || "", problem: p.problem || "", target_users: p.target_users || "",
+  const [f, setF] = useState(() => {
+    let draft = {};
+    if (!p.title && canEdit) {
+      try { draft = JSON.parse(sessionStorage.getItem(IDEA_DRAFT_KEY) || "{}"); } catch { draft = {}; }
+    }
+    return {
+    title: p.title || draft.title || "", area: p.area || draft.area || "", problem: p.problem || draft.problem || "", target_users: p.target_users || "",
     ai_does: p.ai_does || "", data_used: p.data_used || "", ai_tool: p.ai_tool || "",
     features: p.features?.length ? p.features : [{ name: "", mvp: true }], public_data_confirmed: !!p.public_data_confirmed,
+    };
   });
   const [similar, setSimilar] = useState(null);
   const [focuses, setFocuses] = useState(null);
@@ -68,6 +74,7 @@ function ProjectCard({ d, ev, teamId, reload }) {
     setMsg(null);
     try {
       await wem.put(`/teams/${teamId}/project`, { ...f, features: f.features.filter((x) => x.name.trim()), confirm_similar });
+      sessionStorage.removeItem(IDEA_DRAFT_KEY);
       setSimilar(null); setEdit(false); reload();
     } catch (e) {
       if (e.code === "SIMILAR_PROJECTS" || e.code === "IDEA_LIMIT_REACHED") setSimilar({ list: e.details?.similar || [], blocked: e.code === "IDEA_LIMIT_REACHED", text: e.message });

@@ -34,6 +34,13 @@ def _ai_complete(prompt_key: str, variables: dict, *, actor_id: str,
                 "service is reachable."}
 
 
+
+# Explanations in the student's language; technical terms stay in English.
+LANGUAGE_NOTE = {
+    "te": "Answer in Telugu (Telugu script) with simple words. Keep technical terms in English and explain them.",
+    "hi": "Answer in Hindi (Devanagari script) with simple words. Keep technical terms in English and explain them.",
+}
+
 class TutorService:
     # ---------- sessions ----------
     def sessions(self, s: Session, learner_id: str) -> list[dict]:
@@ -61,7 +68,7 @@ class TutorService:
 
     # ---------- chat ----------
     def chat(self, s: Session, learner_id: str, session_id: str | None,
-             message: str, context: str = "") -> dict:
+             message: str, context: str = "", language: str = "en") -> dict:
         if session_id:
             sess = s.get(TutorSession, session_id)
             if not sess or sess.learner_id != learner_id:
@@ -77,7 +84,10 @@ class TutorService:
         s.add(TutorMessage(id=new_id(), session_id=session_id, role="user", content=message))
         s.flush()
 
-        data = _ai_complete("tutor_chat", {"context": context, "question": message},
+        question = message
+        if language in LANGUAGE_NOTE:
+            question = f"{message}\n\n({LANGUAGE_NOTE[language]})"
+        data = _ai_complete("tutor_chat", {"context": context, "question": question},
                             actor_id=learner_id, history=history)
         reply = data.get("output") or "..."
         if isinstance(reply, dict):

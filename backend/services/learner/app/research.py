@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from lare_common.errors import BadRequest, Conflict, Forbidden, NotFound, ServiceUnavailable, TooManyRequests
 
 from lare_common.security import new_id
+from lare_common import textcheck
 
 from . import speech
 from .models import LibraryItem, Learner, PaperComment, PaperVersion, Publication, ResearchPaper, Venue
@@ -1050,3 +1051,26 @@ def overview(s: Session, ident, college_id: str | None) -> dict:
     return {"papers": len(papers), "by_status": by_status, "publications": pub_status,
             "students": len({a.get("user_id") for p in papers for a in p.authors or []}),
             "published": published, "queue": queue}
+
+
+# ---------------------------------------------------------------- originality check
+def originality(s: Session, ident, pid: str) -> dict:
+    """Copy overlap with other papers from the same college and with the
+    abstracts of saved references, plus AI-writing indicators."""
+    p, _role_ = _paper(s, ident, pid)
+    text = "\n\n".join([p.abstract or ""] + [x.get("body") or "" for x in p.sections or []])
+    if _words(text) < 30:
+        raise Conflict("Write more of the paper before checking it", code="paper_too_short")
+    others: list[tuple[str, str]] = []
+    rows = s.execute(select(ResearchPaper).where(ResearchPaper.college_id == p.college_id,
+                                                 ResearchPaper.id != p.id).limit(300)).scalars()
+    for o in rows:
+        body = "\n\n".join([o.abstract or ""] + [x.get("body") or "" for x in o.sections or []])
+        if body.strip():
+            others.append((f"Another paper: {o.title[:80]}", body))
+    ids = [r.get("id") for r in p.references or [] if r.get("id")]
+    if ids:
+        for li in s.execute(select(LibraryItem).where(LibraryItem.id.in_(ids))).scalars():
+            if li.abstract:
+                others.append((f"Reference abstract: {li.title[:80]}", li.abstract))
+    return textcheck.check(text, others)

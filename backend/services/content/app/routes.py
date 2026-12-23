@@ -23,7 +23,8 @@ bp = Blueprint("content", __name__)
 # Authoring is permission-gated so trainers (lms.curriculum.manage) and faculty
 # (academic.course.manage) can both add materials — not just platform admins.
 AUTHOR_PERMS = ("lms.curriculum.manage", "academic.course.manage")
-READ = ("super_admin", "company_admin", "college_admin", "trainer", "faculty", "student")
+READ = ("super_admin", "company_admin", "college_admin", "trainer", "faculty", "student",
+        "principal", "dean", "hod", "tpo")
 
 
 def _svc() -> ContentService:

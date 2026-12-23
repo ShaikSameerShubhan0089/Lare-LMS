@@ -8,6 +8,8 @@ import { Card, Badge, Button } from "../components/ui/primitives.jsx";
 import { PageHeader, Loading, EmptyState } from "../components/ui/states.jsx";
 import ProctorBanner from "../components/ProctorBanner.jsx";
 import { api } from "../lib/api.js";
+import { ComplexityPanel, ProfilesPanel, SheetsPanel } from "../components/coding/PracticeTracks.jsx";
+import { Tabs } from "./wem/kit.jsx";
 import { useAuth } from "../lib/auth.jsx";
 
 // LARE Learn — Coding Practice. Wired to the live coding sandbox via the LMS
@@ -34,6 +36,7 @@ export default function CodingPractice() {
   const [problems, setProblems] = useState(null);
   const [skills, setSkills] = useState(null);
   const [active, setActive] = useState(null); // selected problem card
+  const [view, setView] = useState("all");
   const [err, setErr] = useState("");
 
   async function loadBank() {
@@ -93,6 +96,11 @@ export default function CodingPractice() {
 
       {err && <Card className="p-4 mb-4 text-sm text-amber-600">{err}</Card>}
 
+      <Tabs tabs={[["all", "All problems"], ["sheets", "Sheets & company sets"], ["profiles", "My ratings"]]} value={view} onChange={setView} />
+      {view === "sheets" && <SheetsPanel bank={problems} onOpen={setActive} />}
+      {view === "profiles" && <ProfilesPanel />}
+      {view === "all" && (<>
+
       {skills && skills.attempted > 0 && (
         <Card className="p-5 mb-6 flex flex-wrap items-center gap-x-8 gap-y-3">
           <Stat label="Problems solved" value={`${skills.solved} / ${skills.attempted}`} icon={Trophy} />
@@ -138,6 +146,7 @@ export default function CodingPractice() {
           })}
         </div>
       )}
+      </>)}
     </div>
   );
 }
@@ -426,6 +435,7 @@ function SolveView({ card, onBack }) {
               )}
             </Card>
           )}
+          {result && <ComplexityPanel key={result.sid} sid={result.sid} />}
           {result && <EditorialPanel pid={card.id} />}
         </div>
       </div>

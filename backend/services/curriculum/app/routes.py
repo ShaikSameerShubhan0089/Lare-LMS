@@ -27,8 +27,10 @@ bp = Blueprint("curriculum", __name__)
 DESIGN = ("super_admin", "company_admin")
 # Teaching material is authored by designers and trainers.
 AUTHOR_CONTENT = ("super_admin", "company_admin", "trainer")
-READ = ("super_admin", "company_admin", "college_admin", "trainer", "student")
-STAFF = ("super_admin", "company_admin", "college_admin", "trainer")
+READ = ("super_admin", "company_admin", "college_admin", "trainer", "student",
+        "principal", "dean", "hod", "faculty", "tpo")
+STAFF = ("super_admin", "company_admin", "college_admin", "trainer",
+         "principal", "dean", "hod", "faculty", "tpo")
 
 
 def _svc() -> CurriculumService:

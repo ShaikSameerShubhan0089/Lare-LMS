@@ -206,3 +206,23 @@ class LeaguePatchIn(BaseModel):
 
 class LeagueContestIn(BaseModel):
     contest_id: str = Field(min_length=1, max_length=64)
+
+
+class SpeedStartIn(BaseModel):
+    topic: str = Field(min_length=1, max_length=64)
+    count: int = Field(default=10, ge=5, le=20)
+    difficulty: str = Field(default="medium", pattern="^(easy|medium|hard)$")
+
+
+class AptSubmitIn(BaseModel):
+    answers: dict = Field(default_factory=dict)
+
+
+class TopicVideoIn(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    url: str = Field(min_length=10, max_length=1000)
+
+
+class WritingIn(BaseModel):
+    task: str = Field(min_length=1, max_length=64)
+    text: str = Field(min_length=1, max_length=10000)

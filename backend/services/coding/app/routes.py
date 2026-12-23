@@ -247,3 +247,84 @@ def practice_hint(sid):
     data = _parse(HintIn, request.get_json(silent=True))
     with _db().session() as s:
         return ok(_px.hint(_svc(), s, sid, current_identity().user_id, data.level, data.code))
+
+
+# ---------------------------------------------------------------- sheets, complexity, profiles
+from . import practice_tracks as _pt  # noqa: E402
+from .schemas import HandlesIn, SheetIn, SheetPatchIn  # noqa: E402
+
+_SHEET_VIEW = PRACTICE_READ + ("faculty", "hod", "tpo")
+
+
+@bp.get("/lms/v1/practice/sheets")
+@require_roles(*_SHEET_VIEW)
+def sheets_list():
+    with _db().session() as s:
+        return ok(_pt.list_sheets(s, current_identity()))
+
+
+@bp.post("/lms/v1/practice/sheets")
+@require_roles(*_pt.SHEET_STAFF)
+def sheets_create():
+    data = _parse(SheetIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_pt.create_sheet(s, current_identity(), data))
+
+
+@bp.get("/lms/v1/practice/sheets/<sid>")
+@require_roles(*_SHEET_VIEW)
+def sheets_get(sid):
+    with _db().session() as s:
+        return ok(_pt.get_sheet(s, current_identity(), sid))
+
+
+@bp.patch("/lms/v1/practice/sheets/<sid>")
+@require_roles(*_pt.SHEET_STAFF)
+def sheets_patch(sid):
+    data = _parse(SheetPatchIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_pt.patch_sheet(s, current_identity(), sid, data))
+
+
+@bp.delete("/lms/v1/practice/sheets/<sid>")
+@require_roles(*_pt.SHEET_STAFF)
+def sheets_delete(sid):
+    with _db().session() as s:
+        _pt.delete_sheet(s, current_identity(), sid)
+        return ok({"deleted": True})
+
+
+@bp.get("/lms/v1/practice/<sid>/complexity")
+@require_roles("student", *PRACTICE_STAFF)
+def practice_complexity(sid):
+    with _db().session() as s:
+        return ok(_pt.complexity(s, current_identity().user_id, sid))
+
+
+@bp.get("/lms/v1/practice/profiles")
+@require_roles("student")
+def profiles_get():
+    with _db().session() as s:
+        return ok(_pt.profiles(s, current_identity().user_id))
+
+
+@bp.put("/lms/v1/practice/profiles")
+@require_roles("student")
+def profiles_put():
+    data = _parse(HandlesIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_pt.set_handles(s, current_identity().user_id, data))
+
+
+@bp.post("/lms/v1/practice/profiles/refresh")
+@require_roles("student")
+def profiles_refresh():
+    with _db().session() as s:
+        return ok(_pt.refresh(s, current_identity().user_id))
+
+
+@bp.get("/lms/v1/practice/profiles/<user_id>")
+@require_roles(*PRACTICE_STAFF, "tpo", "faculty", "hod")
+def profiles_of(user_id):
+    with _db().session() as s:
+        return ok(_pt.profiles(s, user_id))
