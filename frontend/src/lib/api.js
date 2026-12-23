@@ -165,6 +165,10 @@ export const api = {
 
   // ---- RBAC administration (roles & permissions) ----
   listRoles: () => request("/auth/v1/roles"),
+  grantableRoles: () => request("/auth/v1/roles/grantable"),
+  teaching: (params = {}) => request(`/auth/v1/teaching?${new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString()}`),
+  addTeaching: (body) => request("/auth/v1/teaching", { method: "POST", body }),
+  removeTeaching: (id) => request(`/auth/v1/teaching/${id}`, { method: "DELETE" }),
   listPermissions: () => request("/auth/v1/permissions"),
   createRole: (body) => request("/auth/v1/roles", { method: "POST", body }),
   cloneRole: (id, body) => request(`/auth/v1/roles/${id}/clone`, { method: "POST", body }),

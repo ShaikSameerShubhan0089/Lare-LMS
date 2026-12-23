@@ -72,6 +72,7 @@ const AccessCodes = lazy(() => import("./pages/admin/AccessCodes.jsx"));
 const StudentHome = lazy(() => import("./pages/StudentHome.jsx"));
 const RolesPermissions = lazy(() => import("./pages/admin/RolesPermissions.jsx"));
 const UserManagement = lazy(() => import("./pages/admin/UserManagement.jsx"));
+const ClassTeachers = lazy(() => import("./pages/admin/ClassTeachers.jsx"));
 const AnalyticsExplorer = lazy(() => import("./pages/admin/AnalyticsExplorer.jsx"));
 const PlacementAnalytics = lazy(() => import("./pages/admin/PlacementAnalytics.jsx"));
 const AuditLog = lazy(() => import("./pages/admin/AuditLog.jsx"));
@@ -149,6 +150,16 @@ const PLATFORM_ADMIN = ["super_admin", "company_admin"];
 const lms = (el) => <Protected product="lms">{el}</Protected>;
 const lmsStaff = (el) => (
   <Protected product="lms" roles={LMS_STAFF}>{el}</Protected>
+);
+// People of the college: leadership create the roles under them (role ladder).
+const PEOPLE_ADMIN = ["super_admin", "company_admin", "principal", "dean", "college_admin", "hod"];
+const peopleAdmin = (el) => (
+  <Protected product="lms" roles={PEOPLE_ADMIN}>{el}</Protected>
+);
+// Class teachers: staffers assign; faculty see their own classes; TPO views.
+const CLASS_ROLES = [...PEOPLE_ADMIN, "faculty", "tpo"];
+const classView = (el) => (
+  <Protected product="lms" roles={CLASS_ROLES}>{el}</Protected>
 );
 const accessAdmin = (el) => (
   <Protected product="lms" roles={ACCESS_ROLES}>{el}</Protected>
@@ -264,7 +275,8 @@ export default function App() {
       <Route path="/lms/trainer" element={lmsStaff(<TrainerConsole />)} />
       <Route path="/lms/access-codes" element={accessAdmin(<AccessCodes />)} />
       <Route path="/lms/roles" element={platformAdmin(<RolesPermissions />)} />
-      <Route path="/lms/users" element={platformAdmin(<UserManagement />)} />
+      <Route path="/lms/users" element={peopleAdmin(<UserManagement />)} />
+      <Route path="/lms/class-teachers" element={classView(<ClassTeachers />)} />
       <Route path="/lms/institution-analytics" element={analyticsView(<AnalyticsExplorer />)} />
       <Route path="/lms/placement" element={analyticsView(<PlacementAnalytics />)} />
       <Route path="/lms/audit" element={platformAdmin(<AuditLog />)} />

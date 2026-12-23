@@ -14,7 +14,7 @@ from .models import User
 from .schemas import (
     AdminUserCreateIn, AssignRoleIn, EmailVerifyIn, LoginIn, OtpRequestIn,
     OtpVerifyIn, PasswordForgotIn, PasswordResetIn, RefreshIn, RegisterIn,
-    RoleCloneIn, RoleCreateIn, RoleUpdateIn,
+    RoleCloneIn, RoleCreateIn, RoleUpdateIn, TeachingIn,
 )
 from .service import AuthService
 
@@ -276,7 +276,7 @@ def me():
 
 # ---- RBAC administration (granular-permission gated) ----
 @bp.post("/roles/assign")
-@require_permission("auth.role.assign")
+@require_permission("auth.role.assign", "auth.staff.manage")
 def assign_role():
     data = _parse(AssignRoleIn, request.get_json(silent=True))
     actor = current_identity()
@@ -291,7 +291,7 @@ def assign_role():
 
 
 @bp.post("/roles/unassign")
-@require_permission("auth.role.assign")
+@require_permission("auth.role.assign", "auth.staff.manage")
 def unassign_role():
     data = _parse(AssignRoleIn, request.get_json(silent=True))
     actor = current_identity()
@@ -309,6 +309,54 @@ def unassign_role():
 def list_permissions():
     with _db().session() as s:
         return ok(_svc().list_permissions(s))
+
+
+@bp.get("/roles/grantable")
+@require_permission("auth.role.manage", "auth.role.assign", "auth.staff.manage")
+def grantable_roles():
+    """The roles the caller may create under them (the role ladder)."""
+    with _db().session() as s:
+        names = set(_svc().grantable_roles(s, current_identity()))
+        return ok([r for r in _svc().list_roles(s) if r["name"] in names])
+
+
+# ---- Teaching assignments: who teaches which class, and the class in-charge ----
+_TEACH_VIEW = ("super_admin", "company_admin", "principal", "dean", "college_admin",
+               "hod", "faculty", "tpo")
+
+
+@bp.get("/teaching")
+@require_roles(*_TEACH_VIEW)
+def list_teaching():
+    a = request.args
+    with _db().session() as s:
+        return ok(_svc().list_teaching(s, current_identity(), college_id=a.get("college_id") or None,
+                                       cohort_id=a.get("cohort_id") or None,
+                                       user_id=a.get("user_id") or None))
+
+
+@bp.post("/teaching")
+@require_roles("super_admin", "company_admin", "principal", "dean", "college_admin", "hod")
+def add_teaching():
+    data = _parse(TeachingIn, request.get_json(silent=True))
+    actor = current_identity()
+    with _db().session() as s:
+        ta = _svc().add_teaching(s, actor, data)
+        u = s.get(User, ta.user_id)
+        out = _svc().teaching_out(ta, u)
+    _audit("admin.teaching.assigned", "user", data.user_id, cohort_id=data.cohort_id,
+           kind=data.kind, subject=out["subject"])
+    return created(out)
+
+
+@bp.delete("/teaching/<ta_id>")
+@require_roles("super_admin", "company_admin", "principal", "dean", "college_admin", "hod")
+def remove_teaching(ta_id):
+    with _db().session() as s:
+        ta = _svc().remove_teaching(s, current_identity(), ta_id)
+        out = {"id": ta.id, "user_id": ta.user_id, "cohort_id": ta.cohort_id}
+    _audit("admin.teaching.removed", "user", out["user_id"], cohort_id=out["cohort_id"])
+    return ok({"removed": True})
 
 
 @bp.get("/roles")
@@ -380,19 +428,28 @@ def list_users():
     with _db().session() as s:
         stmt = select(User)
         stmt = stmt.where(User.id.in_(ids)) if ids else stmt.limit(limit)
+        ident = current_identity()
+        if (not ident.scope.unrestricted and not ident.has_role("recruiter")
+                and not ident.has_role("company_admin")):
+            # College staff list only their own college's people.
+            stmt = stmt.where(User.id.in_(_svc().user_ids_in_colleges(s, ident.college_ids)))
         rows = s.execute(stmt).scalars().all()
         return ok([_svc().user_out(s, u) for u in rows], meta={"count": len(rows)})
 
 
 # ---- User administration (Super Admin portal) ----
 @bp.post("/admin/users")
-@require_permission("auth.user.manage")
+@require_permission("auth.user.manage", "auth.staff.manage")
 def admin_create_user():
     data = _parse(AdminUserCreateIn, request.get_json(silent=True))
     actor = current_identity()
     with _db().session() as s:
         if data.role:
             _svc().check_can_grant(s, actor, data.role, data.college_id, data.branch_id)
+        elif not actor.scope.unrestricted:
+            # A college-level account must come with a role in the actor's college,
+            # or it would belong to no college and be visible to none.
+            raise BadRequest("Choose a role for the new account", code="role_required")
         user = _svc().register(s, data.email, data.password, data.full_name, data.product)
         if data.role:
             _svc().assign_role(s, user.id, data.role, data.college_id,
@@ -405,29 +462,29 @@ def admin_create_user():
 
 
 @bp.get("/admin/users")
-@require_permission("auth.user.manage", "auth.user.view")
+@require_permission("auth.user.manage", "auth.user.view", "auth.staff.manage")
 def admin_list_users():
     q = request.args.get("q") or None
     status = request.args.get("status") or None
     product = request.args.get("product") or None
     limit = min(int(request.args.get("limit", 100)), 500)
     with _db().session() as s:
-        rows = _svc().list_admin_users(s, q, status, product, limit)
+        rows = _svc().list_admin_users(s, q, status, product, limit, current_identity())
         return ok([_svc().admin_user_out(s, u) for u in rows], meta={"count": len(rows)})
 
 
 @bp.get("/admin/users/<uid>")
-@require_permission("auth.user.manage", "auth.user.view")
+@require_permission("auth.user.manage", "auth.user.view", "auth.staff.manage")
 def admin_get_user(uid):
     with _db().session() as s:
         u = s.get(User, uid)
-        if not u:
+        if not u or not _svc().visible_to(s, current_identity(), uid):
             raise NotFound("User not found", code="user_not_found")
         return ok(_svc().admin_user_out(s, u))
 
 
 @bp.post("/admin/users/<uid>/status")
-@require_permission("auth.user.manage")
+@require_permission("auth.user.manage", "auth.staff.manage")
 def admin_set_status(uid):
     status = (request.get_json(silent=True) or {}).get("status", "")
     ident = current_identity()
