@@ -15,6 +15,7 @@ import Reports from "./manage/Reports.jsx";
 import Dashboard from "./manage/Dashboard.jsx";
 import { Impact, Planner, TrainerTools } from "./manage/Programs.jsx";
 import { Allocation, Reviews, ShowcaseQueue } from "./manage/ProjectTrack.jsx";
+import WorkshopFile from "./manage/WorkshopFile.jsx";
 
 const TABS = [
   ["dashboard", "Dashboard", ["admin", "hod", "event_coordinator"]],
@@ -31,6 +32,7 @@ const TABS = [
   ["certificates", "Certificates", ["admin", "hod", "event_coordinator"]],
   ["reports", "Reports & messages", ["admin", "hod", "event_coordinator"]],
   ["impact", "Impact report", ["admin", "hod", "event_coordinator"]],
+  ["workshop-file", "Workshop file (IQAC)", ["admin", "hod", "event_coordinator", "trainer"]],
 ];
 
 export default function Manage() {
@@ -71,6 +73,7 @@ export default function Manage() {
           {tab === "plan" && <Planner {...props} />}
           {tab === "trainer" && <TrainerTools {...props} />}
           {tab === "impact" && <Impact {...props} />}
+          {tab === "workshop-file" && <WorkshopFile {...props} />}
           {tab === "attendance" && <AttendanceAdmin {...props} />}
           {tab === "judging" && <Judging {...props} />}
           {tab === "certificates" && <Certs {...props} />}

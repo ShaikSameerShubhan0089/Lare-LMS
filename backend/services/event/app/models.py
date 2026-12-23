@@ -470,6 +470,20 @@ class EventPhoto(_Stamped, Base):
     height: Mapped[int] = mapped_column(Integer)
     data: Mapped[bytes] = mapped_column(LargeBinary)
     uploaded_by: Mapped[str | None] = mapped_column(String(64))
+    # Where the picture goes in the IQAC workshop file: permission / circular
+    # scans, the poster, inauguration, a day (day_no), closing; None = gallery.
+    section: Mapped[str | None] = mapped_column(String(16))
+    day_no: Mapped[int | None] = mapped_column(Integer)
+
+
+class EventDossier(_Stamped, Base):
+    """The IQAC workshop file for one event: permission letter, circular,
+    inauguration and closing agendas, and the day-wise report. Photos live in
+    event_photos (by section). Built into one PDF for NAAC / NBA."""
+    __tablename__ = "event_dossiers"
+    event_id: Mapped[str] = mapped_column(String(36), unique=True, index=True)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_by: Mapped[str | None] = mapped_column(String(64))
 
 
 # ---------------------------------------------------------------- messaging

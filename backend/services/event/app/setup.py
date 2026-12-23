@@ -596,26 +596,38 @@ def remove_asset(s: Session, actor: str, platform_roles: list[str], asset_id: st
 
 
 def add_photo(s: Session, c: Ctx, data) -> dict:
-    c.require("admin", "event_coordinator")
+    section = getattr(data, "section", None)
+    # Coordinators add any photo; the HOD helps with the workshop file and a
+    # trainer adds the photos of the days they taught.
+    if section == "day" and c.has("trainer", "hod"):
+        pass
+    elif section and c.has("hod"):
+        pass
+    else:
+        c.require("admin", "event_coordinator")
+    day_no = getattr(data, "day_no", None) if section == "day" else None
+    if section == "day" and not day_no:
+        raise BadRequest("Pick the day this photo belongs to", code="DAY_REQUIRED")
     raw, mime, w, h = decode_image(data.data_url, 3_000_000)
     p = EventPhoto(event_id=c.event.id, caption=data.caption, mime=mime, width=w, height=h,
-                   data=raw, uploaded_by=c.user_id)
+                   data=raw, uploaded_by=c.user_id, section=section, day_no=day_no)
     s.add(p)
     s.flush()
-    return {"id": p.id, "caption": p.caption}
+    return {"id": p.id, "caption": p.caption, "section": p.section, "day_no": p.day_no}
 
 
 def list_photos(s: Session, c: Ctx) -> list[dict]:
     if not c.is_staff:
         raise Forbidden("Staff only", code="FORBIDDEN_ROLE")
-    return [{"id": p.id, "caption": p.caption,
+    return [{"id": p.id, "caption": p.caption, "section": p.section, "day_no": p.day_no,
              "data_url": f"data:{p.mime};base64," + base64.b64encode(p.data).decode()}
             for p in s.execute(select(EventPhoto).where(EventPhoto.event_id == c.event.id)).scalars()]
 
 
 def delete_photo(s: Session, c: Ctx, photo_id: str) -> None:
-    c.require("admin", "event_coordinator")
     p = s.get(EventPhoto, photo_id)
+    if not (p and p.uploaded_by == c.user_id and c.is_staff):
+        c.require("admin", "event_coordinator")
     if p and p.event_id == c.event.id:
         s.delete(p)
 
