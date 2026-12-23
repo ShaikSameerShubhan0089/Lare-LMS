@@ -244,7 +244,11 @@ def render_pdf(s: Session, x: Certificate, ev: Event, pdf: Pdf | None = None) ->
     kind = {"workshop": "the workshop", "hackathon": "the hackathon", "bootcamp": "the bootcamp",
             "internship": "the internship", "crt": "the campus recruitment training",
             "fdp": "the faculty development programme", "sdp": "the skill development programme",
-            "seminar": "the seminar"}.get(ev.type, "the event")
+            "seminar": "the seminar", "guest_lecture": "the guest lecture", "conference": "the conference",
+            "industrial_visit": "the industrial visit", "sports": "the sports meet", "nss": "the NSS programme",
+            "ncc": "the NCC programme", "cultural": "the cultural programme", "technical": "the technical event",
+            "awareness": "the awareness programme", "career_guidance": "the career guidance programme",
+            "alumni": "the alumni interaction", "extension": "the outreach programme"}.get(ev.type, "the event")
     verb = "participated in" if x.type == "participation" else "has been recognised in"
     body = f"has successfully {verb} {kind} “{ev.name}”, held from {_fmt_dates(ev)}" \
         + (f" at {ev.venue}" if ev.venue else "") + "."

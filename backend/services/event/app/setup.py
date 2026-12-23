@@ -605,6 +605,13 @@ def add_photo(s: Session, c: Ctx, data) -> dict:
         pass
     else:
         c.require("admin", "event_coordinator")
+    if section:
+        from . import activity_types
+        from .models import EventDossier
+        dz = s.execute(select(EventDossier).where(EventDossier.event_id == c.event.id)).scalar_one_or_none()
+        tpl = ((dz.data or {}).get("template") if dz else None) or c.event.type
+        if section not in activity_types.photo_sections(tpl):
+            raise BadRequest("This file has no such part", code="BAD_SECTION")
     day_no = getattr(data, "day_no", None) if section == "day" else None
     if section == "day" and not day_no:
         raise BadRequest("Pick the day this photo belongs to", code="DAY_REQUIRED")

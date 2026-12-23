@@ -16,6 +16,16 @@ export const ROLE_LABEL = {
 };
 
 // sessionStorage key: an adopted idea that pre-fills the project proposal.
+// Activity types, grouped as colleges report them. Each one has its own
+// IQAC activity file (backend: event/app/activity_types.py).
+export const ACTIVITY_GROUPS = [
+  ["Training and academic", [["workshop", "Workshop"], ["bootcamp", "Bootcamp"], ["sdp", "SDP (skill development)"], ["crt", "CRT (campus recruitment training)"], ["fdp", "FDP (faculty development)"], ["internship", "Internship"]]],
+  ["Talks and lectures", [["seminar", "Seminar"], ["guest_lecture", "Guest lecture / expert talk"], ["career_guidance", "Career guidance / competitive exams"], ["entrepreneurship", "Entrepreneurship / IPR / research talk"], ["alumni", "Alumni interaction"], ["conference", "Conference"]]],
+  ["Visits", [["industrial_visit", "Industrial / field visit"]]],
+  ["Technical and cultural", [["hackathon", "Hackathon"], ["technical", "Technical event / symposium"], ["non_technical", "Non-technical event (quiz, debate, games)"], ["cultural", "Cultural programme / fest"], ["sports", "Sports and games"]]],
+  ["Extension and outreach", [["nss", "NSS activity / special camp"], ["ncc", "NCC activity / camp"], ["extension", "Outreach / social service"], ["awareness", "Awareness programme (gender, environment, health)"], ["celebration", "National / international day"]]],
+];
+
 export const IDEA_DRAFT_KEY = "wem.ideaDraft";
 
 export function fmtDate(v, withTime = true) {
