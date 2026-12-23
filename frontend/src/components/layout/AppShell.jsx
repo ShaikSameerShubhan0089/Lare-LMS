@@ -2,7 +2,7 @@ import { useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
-  Lightbulb,
+  Lightbulb, UserCheck,
   BookOpen,
   Trophy,
   Swords,
@@ -56,6 +56,8 @@ const RECRUITER_ROLES = ["recruiter", "company_admin", "super_admin"];
 const STAFF_ROLES = ["super_admin", "company_admin", "college_admin", "trainer"];
 const PLATFORM_ADMIN = ["super_admin", "company_admin"];
 const ACCESS_ROLES = ["super_admin", "company_admin", "college_admin", "tpo", "trainer"];
+const PEOPLE_ADMIN = ["super_admin", "company_admin", "principal", "dean", "college_admin", "hod"];
+const CLASS_ROLES = [...PEOPLE_ADMIN, "faculty", "tpo"];
 const ANALYTICS_ROLES = ["super_admin", "company_admin", "college_admin",
   "principal", "dean", "hod", "tpo", "faculty", "trainer"];
 const CONTENT_AUTHOR_ROLES = ["super_admin", "company_admin", "college_admin", "trainer", "faculty", "hod"];
@@ -139,7 +141,8 @@ export const PRODUCTS = {
           { to: "/lms/aptitude", icon: Calculator, label: "Aptitude Ladder", roles: ANALYTICS_ROLES },
           { to: "/lms/aptitude-practice", icon: Timer, label: "Aptitude Practice", roles: ANALYTICS_ROLES },
           { to: "/lms/admin", icon: Building2, label: "Institution", roles: STAFF_ROLES },
-          { to: "/lms/users", icon: Users, label: "User Management", roles: PLATFORM_ADMIN },
+          { to: "/lms/users", icon: Users, label: "User Management", roles: PEOPLE_ADMIN },
+          { to: "/lms/class-teachers", icon: UserCheck, label: "Class Teachers", roles: CLASS_ROLES },
           { to: "/lms/roles", icon: ShieldCheck, label: "Roles & Permissions", roles: PLATFORM_ADMIN },
           { to: "/lms/audit", icon: ScrollText, label: "Audit Trail", roles: PLATFORM_ADMIN },
           { to: "/lms/access-codes", icon: KeyRound, label: "Access IDs", roles: ACCESS_ROLES },

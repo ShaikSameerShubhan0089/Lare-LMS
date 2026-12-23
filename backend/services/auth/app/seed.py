@@ -33,7 +33,7 @@ ROLES = [
     ("tpo",           "Training & Placement Officer — placements for one college.",   "college"),
     ("college_admin", "College coordinator / administrator.",                         "college"),
     ("trainer",       "Trainer / mentor (LMS).",                                      "section"),
-    ("faculty",       "Faculty — teaches and assesses their assigned branch.",        "branch"),
+    ("faculty",       "Faculty — teaches and assesses the classes assigned to them.", "section"),
     ("recruiter",     "Recruiter / interviewer (Drive).",                             "self"),
     ("student",       "Learner / candidate.",                                         "self"),
 ]
@@ -51,6 +51,7 @@ PERMISSIONS = [
     ("auth.user.view",             "View users",                           "auth"),
     ("auth.role.manage",           "Create, edit, delete roles",           "auth"),
     ("auth.role.assign",           "Assign roles to users",                "auth"),
+    ("auth.staff.manage",          "Create staff and student accounts under you, in your own college", "auth"),
     # institution structure
     ("institution.manage",         "Manage colleges, branches, years, sections", "institution"),
     ("institution.view",           "View institution structure",          "institution"),
@@ -99,15 +100,18 @@ ROLE_DEFAULTS: dict[str, list[str]] = {
         "analytics.platform.view", *_ANALYTICS_DOWN,
     ],
     "principal": [
+        "auth.staff.manage",
         "auth.user.view", "institution.view", "academic.course.view",
         *_ANALYTICS_DOWN,
     ],
     "dean": [
+        "auth.staff.manage",
         "institution.view", "academic.course.manage", "academic.course.view",
         "analytics.college.view", "analytics.branch.view", "analytics.section.view",
         "analytics.student.view", "analytics.export",
     ],
     "hod": [
+        "auth.staff.manage",
         # Department head: manages their branch's curriculum/assessments and sees
         # their branch's analytics. Scope (branch) limits it to their department.
         "institution.view", "academic.course.manage", "academic.course.view",
@@ -121,6 +125,7 @@ ROLE_DEFAULTS: dict[str, list[str]] = {
         *_ANALYTICS_DOWN,
     ],
     "college_admin": [
+        "auth.staff.manage",
         "auth.user.view", "institution.view", "institution.access.manage",
         "academic.course.manage", "academic.enrollment.manage",
         *_ANALYTICS_DOWN,
@@ -185,6 +190,10 @@ def seed(db, cfg: AuthConfig) -> None:
                 adopted.add(name)
             elif role.scope_level == "self" and scope != "self":
                 # still on the column default from the RBAC migration
+                role.scope_level = scope
+            elif name == "faculty" and role.scope_level == "branch":
+                # Faculty now reach the classes they teach or are in charge of
+                # (teaching assignments), not their whole department.
                 role.scope_level = scope
             role_map[name] = role
 

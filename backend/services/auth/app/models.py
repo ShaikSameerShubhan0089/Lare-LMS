@@ -111,6 +111,26 @@ class UserRole(Base):
     role: Mapped[Role] = relationship()
 
 
+class TeachingAssignment(Base):
+    """A faculty member or HOD teaching a subject to one class (cohort), or the
+    class's faculty in-charge. A teacher may hold many of these across
+    departments of their own college; each one adds that class to the person's
+    data reach (token cohort_ids). Never crosses colleges."""
+    __tablename__ = "teaching_assignments"
+    __table_args__ = (UniqueConstraint("user_id", "cohort_id", "kind", "subject",
+                                       name="uq_teaching_user_class"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    college_id: Mapped[str] = mapped_column(String(64), index=True)
+    branch_id: Mapped[str | None] = mapped_column(String(64))
+    cohort_id: Mapped[str] = mapped_column(String(64), index=True)
+    kind: Mapped[str] = mapped_column(String(16), default="teaches")  # teaches | incharge
+    subject: Mapped[str] = mapped_column(String(120), default="")
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
 class RefreshToken(Base):
     __tablename__ = "refresh_tokens"
 

@@ -100,15 +100,23 @@ class Scope:
     def can_see(self, *, college_id=None, branch_id=None,
                 cohort_id=None, user_id=None) -> bool:
         """Single-record check mirroring `apply` — use it to authorise a fetch
-        by id before returning the row."""
+        by id before returning the row.
+
+        Below platform scope a record from another college is never visible,
+        whatever the branch or class ids say. A branch-level holder (HOD) sees
+        their department plus any class they teach elsewhere; a section-level
+        holder (faculty, trainer) sees the classes they teach or are in charge of."""
         if self.level == "platform":
             return True
+        if college_id and college_id not in self.college_ids:
+            return False
         if self.level == "self":
             return bool(user_id) and user_id == self.user_id
         if self.level == "college":
             return bool(college_id) and college_id in self.college_ids
         if self.level == "branch":
-            return bool(branch_id) and branch_id in self.branch_ids
+            return (bool(branch_id) and branch_id in self.branch_ids) or \
+                   (bool(cohort_id) and cohort_id in self.cohort_ids)
         if self.level == "section":
             return bool(cohort_id) and cohort_id in self.cohort_ids
         return False
@@ -135,7 +143,15 @@ class Scope:
         }
         col, ids = by_level.get(self.level, (None, None))
         if col is not None:
-            return query.where(col.in_(ids or []))
+            cond = col.in_(ids or [])
+            if self.level == "branch" and cohort_col is not None and self.cohort_ids:
+                # An HOD also teaching a class of another department sees it.
+                from sqlalchemy import or_
+                cond = or_(cond, cohort_col.in_(self.cohort_ids))
+            if college_col is not None and self.level != "college":
+                # Strict isolation: never a row of another college.
+                query = query.where(college_col.in_(self.college_ids or []))
+            return query.where(cond)
         # Column for the user's granularity isn't on this table. Degrade to
         # college (still within their reach); if not even that, deny.
         if college_col is not None:
@@ -228,10 +244,18 @@ def manageable_branch_scopes(session, identity: "Identity | None" = None):
     if ident.scope.level == "platform":
         return None
     try:
-        if ident.branch_ids:
-            rows = session.execute(text(
-                "SELECT code FROM institution.branches WHERE id = ANY(:ids)"),
-                {"ids": list(ident.branch_ids)}).all()
+        if ident.scope.level in ("branch", "section"):
+            # Own department(s), plus the departments of the classes they teach.
+            rows = []
+            if ident.branch_ids:
+                rows += session.execute(text(
+                    "SELECT code FROM institution.branches WHERE id = ANY(:ids)"),
+                    {"ids": list(ident.branch_ids)}).all()
+            if ident.cohort_ids:
+                rows += session.execute(text(
+                    "SELECT b.code FROM institution.cohorts c JOIN institution.branches b "
+                    "ON b.id = c.branch_id WHERE c.id = ANY(:ids) AND c.college_id = ANY(:cols)"),
+                    {"ids": list(ident.cohort_ids), "cols": list(ident.college_ids or [])}).all()
         elif ident.college_ids:
             rows = session.execute(text(
                 "SELECT code FROM institution.branches WHERE college_id = ANY(:ids)"),

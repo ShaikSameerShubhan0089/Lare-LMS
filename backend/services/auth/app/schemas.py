@@ -46,6 +46,15 @@ class AdminUserCreateIn(BaseModel):
     cohort_id: str | None = None
 
 
+class TeachingIn(BaseModel):
+    user_id: str
+    cohort_id: str
+    kind: Literal["teaches", "incharge"] = "teaches"
+    subject: str | None = Field(default=None, max_length=120)
+    college_id: str | None = None   # read from the class record where possible
+    branch_id: str | None = None
+
+
 ScopeLevel = Literal["platform", "college", "branch", "section", "self"]
 
 

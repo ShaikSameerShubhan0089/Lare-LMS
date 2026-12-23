@@ -23,9 +23,32 @@ import secrets
 
 from .config import AuthConfig
 from .models import (
-    Permission, RefreshToken, Role, User, UserRole, VerificationToken,
-    role_permissions,
+    Permission, RefreshToken, Role, TeachingAssignment, User, UserRole,
+    VerificationToken, role_permissions,
 )
+
+# ---------------------------------------------------------------------------
+# Role ladder: which built-in role may create (grant) which roles under it.
+# Enforced on every grant, removal and account creation, on top of the reach
+# rules (same college, and same department for an HOD). super_admin may grant
+# anything. Custom roles are checked by permissions and reach instead.
+# ---------------------------------------------------------------------------
+GRANT_LADDER: dict[str, tuple[str, ...]] = {
+    "company_admin": ("principal", "dean", "college_admin", "hod", "tpo",
+                      "faculty", "trainer", "recruiter", "student"),
+    "principal": ("dean", "college_admin", "hod", "tpo", "faculty", "student"),
+    "dean": ("hod", "faculty", "student"),
+    "college_admin": ("tpo", "faculty", "trainer", "student"),
+    "hod": ("faculty", "student"),
+    "tpo": ("student",),
+}
+
+# Who may staff a class (assign teachers and the class in-charge), and who may
+# be assigned. An HOD staffs only the classes of their own department, but may
+# bring in a teacher from any department of the college.
+STAFFERS_COLLEGE = ("company_admin", "principal", "dean", "college_admin")
+STAFFERS_DEPT = ("hod",)
+TEACHER_ROLES = ("faculty", "hod")
 
 
 def _utcnow() -> datetime:
@@ -129,8 +152,13 @@ class AuthService:
         ).all()
         colleges = sorted({r[0] for r in rows if r[0]})
         branches = sorted({r[1] for r in rows if r[1]})
-        cohorts = sorted({r[2] for r in rows if r[2]})
-        return colleges, branches, cohorts
+        cohorts = {r[2] for r in rows if r[2]}
+        # Classes the person teaches or is in charge of widen their reach to
+        # those classes, but only inside a college they already belong to.
+        cohorts |= {c for c, col in s.execute(
+            select(TeachingAssignment.cohort_id, TeachingAssignment.college_id)
+            .where(TeachingAssignment.user_id == user.id)).all() if col in colleges}
+        return colleges, branches, sorted(cohorts)
 
     def _issue_tokens(self, s: Session, user: User, device: str | None,
                       family_id: str | None = None) -> dict:
@@ -525,8 +553,12 @@ class AuthService:
         return out
 
     def list_admin_users(self, s: Session, q: str | None, status: str | None,
-                         product: str | None, limit: int) -> list[User]:
+                         product: str | None, limit: int, actor=None) -> list[User]:
         stmt = select(User)
+        if actor is not None and not actor.scope.unrestricted:
+            # Strict college isolation: only people bound to the actor's college(s).
+            stmt = stmt.where(User.id.in_(
+                select(UserRole.user_id).where(UserRole.college_id.in_(list(actor.college_ids or [])))))
         if q:
             like = f"%{q.lower()}%"
             stmt = stmt.where(func.lower(User.email).like(like)
@@ -564,16 +596,28 @@ class AuthService:
         return (self._SCOPE_ORDER.index(level) if level in self._SCOPE_ORDER
                 else len(self._SCOPE_ORDER))
 
+    def grantable_roles(self, s: Session, actor) -> list[str]:
+        """Built-in roles the actor may create under them (the role ladder)."""
+        if "super_admin" in actor.roles:
+            return [r for r in s.execute(select(Role.name).where(Role.is_active.is_(True))).scalars()]
+        out: set[str] = set()
+        for r in actor.roles:
+            out |= set(GRANT_LADDER.get(r, ()))
+        return sorted(out)
+
     def check_can_grant(self, s: Session, actor, role_name: str,
                         college_id: str | None, branch_id: str | None = None) -> None:
-        """Refuse a role grant (or removal) that would hand out more than the
-        actor holds. ``actor`` is the caller's Identity.
+        """Refuse a role grant (or removal) the actor may not make. ``actor`` is
+        the caller's Identity.
 
         * only a super_admin may grant or remove super_admin;
-        * the role's permissions must all be ones the actor holds;
+        * a built-in role must be on the actor's rung of the role ladder
+          (GRANT_LADDER); a custom role may carry only permissions the actor
+          holds;
         * the role's reach (scope_level) may not be wider than the actor's;
         * an actor below platform scope may grant only inside their own
-          college(s) — and branch(es), when they are branch-scoped.
+          college(s), and inside their own department when branch-scoped.
+          Colleges never see or touch each other's people.
         """
         if "super_admin" in actor.roles:
             return
@@ -582,10 +626,15 @@ class AuthService:
             raise Conflict("Unknown role", code="unknown_role")
         if role.name == "super_admin":
             raise Forbidden("Only a super admin can grant that role", code="grant_forbidden")
-        missing = _delegable({p.code for p in role.permissions}) - _held(actor)
-        if missing:
-            raise Forbidden("You cannot grant a role with permissions you do not hold",
-                            code="grant_forbidden", details={"missing": sorted(missing)})
+        if role.is_system:
+            if role.name not in self.grantable_roles(s, actor):
+                raise Forbidden("Your role cannot create that role", code="grant_forbidden",
+                                details={"allowed": self.grantable_roles(s, actor)})
+        else:
+            missing = _delegable({p.code for p in role.permissions}) - _held(actor)
+            if missing:
+                raise Forbidden("You cannot grant a role with permissions you do not hold",
+                                code="grant_forbidden", details={"missing": sorted(missing)})
         level = actor.scope.level
         if self._scope_rank(role.scope_level) < self._scope_rank(level):
             raise Forbidden("You cannot grant a role with wider reach than your own",
@@ -597,6 +646,121 @@ class AuthService:
             if actor.branch_ids and (not branch_id or branch_id not in actor.branch_ids):
                 raise Forbidden("You can only grant roles within your own branch",
                                 code="grant_forbidden")
+
+    # ---------- college isolation for people lists ----------
+    def user_ids_in_colleges(self, s: Session, college_ids) -> set[str]:
+        return set(s.execute(select(UserRole.user_id).where(
+            UserRole.college_id.in_(list(college_ids or [])))).scalars())
+
+    def visible_to(self, s: Session, actor, user_id: str) -> bool:
+        """A platform actor sees everyone; anyone else only people of their own
+        college(s), and themselves."""
+        if actor.scope.unrestricted or user_id == actor.user_id:
+            return True
+        return bool(s.execute(select(UserRole.id).where(
+            UserRole.user_id == user_id,
+            UserRole.college_id.in_(list(actor.college_ids or []))).limit(1)).first())
+
+    # ---------- teaching assignments (who teaches which class) ----------
+    def _cohort_place(self, s: Session, cohort_id: str, college_id: str | None,
+                      branch_id: str | None) -> tuple[str, str | None]:
+        """The class's real college and department, from the institution
+        records (one DB). Falls back to what the caller sent where that schema
+        isn't readable (dev / sqlite, one file per service)."""
+        from sqlalchemy import text
+        try:
+            row = s.execute(text("SELECT college_id, branch_id FROM institution.cohorts WHERE id = :c"),
+                            {"c": cohort_id}).first()
+        except Exception:  # noqa: BLE001
+            s.rollback()
+            row = None
+            if not college_id:
+                raise BadRequest("college_id is required", code="college_required")
+            return college_id, branch_id
+        if row is None:
+            raise NotFound("Class not found", code="cohort_not_found")
+        return row[0], row[1]
+
+    def _check_can_staff(self, actor, college_id: str, branch_id: str | None) -> None:
+        if "super_admin" in actor.roles:
+            return
+        if actor.scope.unrestricted and actor.has_role("company_admin"):
+            return
+        if college_id not in (actor.college_ids or []):
+            raise Forbidden("You can only staff classes of your own college", code="staff_forbidden")
+        if actor.has_role(*STAFFERS_COLLEGE):
+            return
+        if actor.has_role(*STAFFERS_DEPT) and branch_id and branch_id in (actor.branch_ids or []):
+            return
+        raise Forbidden("Only the principal, dean, college admin, or the HOD of the class’s "
+                        "department can assign its teachers", code="staff_forbidden")
+
+    def _teacher_in_college(self, s: Session, user_id: str, college_id: str) -> None:
+        ok_ = s.execute(select(UserRole.id).join(Role, Role.id == UserRole.role_id).where(
+            UserRole.user_id == user_id, UserRole.college_id == college_id,
+            Role.name.in_(TEACHER_ROLES))).first()
+        if not ok_:
+            raise BadRequest("Only faculty or an HOD of this college can be assigned to its classes",
+                             code="not_a_teacher")
+
+    def add_teaching(self, s: Session, actor, data) -> TeachingAssignment:
+        college_id, branch_id = self._cohort_place(s, data.cohort_id, data.college_id, data.branch_id)
+        self._check_can_staff(actor, college_id, branch_id)
+        self._teacher_in_college(s, data.user_id, college_id)
+        subject = (data.subject or "").strip()
+        if data.kind == "teaches" and not subject:
+            raise BadRequest("Give the subject they teach", code="subject_required")
+        if data.kind == "incharge":
+            subject = ""
+            # One faculty in-charge per class: replace the previous one.
+            for old in s.execute(select(TeachingAssignment).where(
+                    TeachingAssignment.cohort_id == data.cohort_id,
+                    TeachingAssignment.kind == "incharge")).scalars():
+                s.delete(old)
+            s.flush()
+        dup = s.execute(select(TeachingAssignment).where(
+            TeachingAssignment.user_id == data.user_id, TeachingAssignment.cohort_id == data.cohort_id,
+            TeachingAssignment.kind == data.kind, TeachingAssignment.subject == subject)).scalar_one_or_none()
+        if dup:
+            return dup
+        ta = TeachingAssignment(id=new_id(), user_id=data.user_id, college_id=college_id,
+                                branch_id=branch_id, cohort_id=data.cohort_id, kind=data.kind,
+                                subject=subject, created_by=actor.user_id)
+        s.add(ta)
+        s.flush()
+        return ta
+
+    def remove_teaching(self, s: Session, actor, ta_id: str) -> TeachingAssignment:
+        ta = s.get(TeachingAssignment, ta_id)
+        if not ta:
+            raise NotFound("Assignment not found", code="teaching_not_found")
+        self._check_can_staff(actor, ta.college_id, ta.branch_id)
+        s.delete(ta)
+        return ta
+
+    def list_teaching(self, s: Session, actor, *, college_id=None, cohort_id=None,
+                      user_id=None) -> list[dict]:
+        stmt = select(TeachingAssignment, User).join(User, User.id == TeachingAssignment.user_id)
+        if not actor.scope.unrestricted:
+            stmt = stmt.where(TeachingAssignment.college_id.in_(list(actor.college_ids or [])))
+            # Teachers who don't staff classes see only their own timetable.
+            if not actor.has_role(*STAFFERS_COLLEGE, *STAFFERS_DEPT, "tpo"):
+                stmt = stmt.where(TeachingAssignment.user_id == actor.user_id)
+        if college_id:
+            stmt = stmt.where(TeachingAssignment.college_id == college_id)
+        if cohort_id:
+            stmt = stmt.where(TeachingAssignment.cohort_id == cohort_id)
+        if user_id:
+            stmt = stmt.where(TeachingAssignment.user_id == user_id)
+        rows = s.execute(stmt.order_by(TeachingAssignment.kind, TeachingAssignment.subject)).all()
+        return [self.teaching_out(ta, u) for ta, u in rows]
+
+    @staticmethod
+    def teaching_out(ta: TeachingAssignment, u: User | None = None) -> dict:
+        return {"id": ta.id, "user_id": ta.user_id, "name": (u.full_name or u.email) if u else None,
+                "email": u.email if u else None, "college_id": ta.college_id,
+                "branch_id": ta.branch_id, "cohort_id": ta.cohort_id, "kind": ta.kind,
+                "subject": ta.subject}
 
     def check_can_define_role(self, s: Session, actor, *, permission_codes=None,
                               scope_level: str | None = None,

@@ -5,14 +5,30 @@ import {
 import { Card, Button, Badge, Field, Input } from "../../components/ui/primitives.jsx";
 import { PageHeader, Loading, EmptyState } from "../../components/ui/states.jsx";
 import { api } from "../../lib/api.js";
+import { useAuth } from "../../lib/auth.jsx";
 
 const STATUS_TONE = { active: "teal", disabled: "rose", locked: "amber" };
 
-// Super Admin portal · User Management. Search anyone on the platform, see and
-// edit their roles (with the college/branch/section each grant is scoped to),
-// and suspend or reactivate accounts. Every action here is enforced by the auth
-// service on granular permissions — the page only reflects that.
+// User Management. LARE admins see everyone; college leadership (principal,
+// dean, college admin, HOD) see only their own college's people and can create
+// only the roles under them (the role ladder, from /auth/v1/roles/grantable).
+// Every action is enforced by the auth service — the page only reflects that.
+const PLATFORM = ["super_admin", "company_admin"];
+
+// Faculty are bound to a home department; the classes they teach come from
+// teaching assignments (Class Teachers page), not from this grant.
+function scopeNeeds(roleObj) {
+  const lvl = roleObj?.scope_level;
+  return {
+    college: !!roleObj && lvl !== "platform" && lvl !== "self",
+    branch: !!roleObj && (lvl === "branch" || lvl === "section"),
+    cohort: !!roleObj && lvl === "section" && roleObj.name !== "faculty",
+  };
+}
+
 export default function UserManagement() {
+  const { user: me } = useAuth();
+  const platform = (me?.roles || []).some((r) => PLATFORM.includes(r));
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
   const [colleges, setColleges] = useState([]);
@@ -33,7 +49,7 @@ export default function UserManagement() {
   useEffect(() => {
     (async () => {
       try {
-        const [r, c] = await Promise.all([api.listRoles(), api.colleges().catch(() => [])]);
+        const [r, c] = await Promise.all([api.grantableRoles(), api.colleges().catch(() => [])]);
         setRoles(r || []); setColleges(c || []);
         await loadUsers();
       } catch (e) { setErr(e.message || "Failed to load users."); }
@@ -72,13 +88,15 @@ export default function UserManagement() {
     <div>
       <PageHeader
         title="User Management"
-        subtitle="Everyone on the platform. Assign scoped roles, and suspend or reactivate accounts."
+        subtitle={platform
+          ? "Everyone on the platform. Assign scoped roles, and suspend or reactivate accounts."
+          : `People of your college. You can create: ${roles.map((r) => r.name).join(", ") || "no roles"}.`}
         right={<Button onClick={() => setCreating(true)}><Plus size={16} /> New user</Button>}
       />
       {err && <div className="rounded-md bg-rose-500/10 text-rose-600 text-sm px-3.5 py-2.5 mb-4">{err}</div>}
 
       {creating && (
-        <CreateUserForm roles={roles}
+        <CreateUserForm roles={roles} colleges={colleges} platform={platform}
           onCancel={() => setCreating(false)} setErr={setErr}
           onDone={async () => { setCreating(false); await loadUsers(); }} />
       )}
@@ -135,15 +153,27 @@ export default function UserManagement() {
   );
 }
 
-function CreateUserForm({ roles, onCancel, onDone, setErr }) {
+function CreateUserForm({ roles, colleges, platform, onCancel, onDone, setErr }) {
   const [f, setF] = useState({ email: "", full_name: "", product: "learn", password: "", role: "" });
+  const [where, setWhere] = useState({ college_id: colleges.length === 1 ? colleges[0].id : "", branch_id: "", cohort_id: "" });
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const roleObj = roles.find((r) => r.name === f.role);
+  const need = scopeNeeds(roleObj);
 
   async function submit() {
     if (!f.email || f.password.length < 8) { setErr("Email and an 8+ char password are required."); return; }
+    if (!platform && !f.role) { setErr("Choose the new person's role."); return; }
     setErr(""); setBusy(true);
-    try { await api.createUser({ ...f, role: f.role || null }); await onDone(); }
+    try {
+      await api.createUser({
+        ...f, role: f.role || null,
+        college_id: need.college ? where.college_id || null : null,
+        branch_id: need.branch ? where.branch_id || null : null,
+        cohort_id: need.cohort ? where.cohort_id || null : null,
+      });
+      await onDone();
+    }
     catch (e) { setErr(e.message || "Could not create the user."); }
     finally { setBusy(false); }
   }
@@ -157,26 +187,70 @@ function CreateUserForm({ roles, onCancel, onDone, setErr }) {
         <Field label="Email"><Input value={f.email} onChange={set("email")} type="email" placeholder="name@college.edu" /></Field>
         <Field label="Full name"><Input value={f.full_name} onChange={set("full_name")} placeholder="Full name" /></Field>
         <Field label="Temporary password"><Input value={f.password} onChange={set("password")} type="text" placeholder="8+ characters" /></Field>
-        <Field label="Product">
-          <select value={f.product} onChange={set("product")}
-            className="w-full h-11 rounded-lg border border-slate-200 bg-surface px-3 text-sm">
-            <option value="learn">Learn (LMS)</option>
-            <option value="hire">Hire (Drive)</option>
-          </select>
-        </Field>
-        <Field label="Initial role (optional)">
+        {platform && (
+          <Field label="Product">
+            <select value={f.product} onChange={set("product")}
+              className="w-full h-11 rounded-lg border border-slate-200 bg-surface px-3 text-sm">
+              <option value="learn">Learn (LMS)</option>
+              <option value="hire">Hire (Drive)</option>
+            </select>
+          </Field>
+        )}
+        <Field label={platform ? "Initial role (optional)" : "Role"}>
           <select value={f.role} onChange={set("role")}
             className="w-full h-11 rounded-lg border border-slate-200 bg-surface px-3 text-sm">
-            <option value="">No role</option>
+            <option value="">{platform ? "No role" : "Select a role…"}</option>
             {roles.filter((r) => r.is_active).map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
           </select>
         </Field>
       </div>
+      {f.role && <div className="mt-4"><ScopePickers need={need} colleges={colleges} value={where} onChange={setWhere} /></div>}
       <div className="flex items-center justify-end gap-2 mt-4">
         <Button variant="secondary" onClick={onCancel}><X size={15} /> Cancel</Button>
         <Button onClick={submit} disabled={busy}><Plus size={15} /> {busy ? "Creating…" : "Create user"}</Button>
       </div>
     </Card>
+  );
+}
+
+// College → department → section pickers, as deep as the role needs.
+function ScopePickers({ need, colleges, value, onChange }) {
+  const [branches, setBranches] = useState([]);
+  const [cohorts, setCohorts] = useState([]);
+  const cid = value.college_id;
+  useEffect(() => {
+    if (!cid) { setBranches([]); setCohorts([]); return; }
+    api.collegeBranches(cid).then((b) => setBranches(b || [])).catch(() => setBranches([]));
+    api.collegeCohorts(cid).then((c) => setCohorts(c || [])).catch(() => setCohorts([]));
+  }, [cid]);
+  const sel = "w-full h-10 rounded-lg border border-slate-200 bg-surface px-3 text-sm disabled:opacity-50";
+  return (
+    <div className="grid sm:grid-cols-3 gap-3">
+      {need.college && (
+        <Field label="College">
+          <select value={cid} onChange={(e) => onChange({ college_id: e.target.value, branch_id: "", cohort_id: "" })} className={sel}>
+            <option value="">Select college…</option>
+            {colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </Field>
+      )}
+      {need.branch && (
+        <Field label={need.cohort ? "Branch" : "Home department"}>
+          <select value={value.branch_id} onChange={(e) => onChange({ ...value, branch_id: e.target.value })} disabled={!cid} className={sel}>
+            <option value="">Select department…</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name || b.code}</option>)}
+          </select>
+        </Field>
+      )}
+      {need.cohort && (
+        <Field label="Section">
+          <select value={value.cohort_id} onChange={(e) => onChange({ ...value, cohort_id: e.target.value })} disabled={!cid} className={sel}>
+            <option value="">Select section…</option>
+            {cohorts.map((c) => <option key={c.id} value={c.id}>Year {c.year_no}{c.section ? ` · Sec ${c.section}` : ""}</option>)}
+          </select>
+        </Field>
+      )}
+    </div>
   );
 }
 
@@ -245,24 +319,10 @@ function ScopeLine({ a, colleges }) {
 
 function AssignForm({ user, roles, colleges, onCancel, onDone, setErr }) {
   const [role, setRole] = useState("");
-  const [collegeId, setCollegeId] = useState("");
-  const [branches, setBranches] = useState([]);
-  const [branchId, setBranchId] = useState("");
-  const [cohorts, setCohorts] = useState([]);
-  const [cohortId, setCohortId] = useState("");
+  const [where, setWhere] = useState({ college_id: colleges.length === 1 ? colleges[0].id : "", branch_id: "", cohort_id: "" });
   const [busy, setBusy] = useState(false);
-
   const roleObj = useMemo(() => roles.find((r) => r.name === role), [roles, role]);
-  // How deep the scope pickers go is driven by the role's scope_level.
-  const needCollege = roleObj && roleObj.scope_level !== "platform" && roleObj.scope_level !== "self";
-  const needBranch = roleObj && (roleObj.scope_level === "branch" || roleObj.scope_level === "section");
-  const needCohort = roleObj && roleObj.scope_level === "section";
-
-  useEffect(() => {
-    if (!collegeId) { setBranches([]); setCohorts([]); return; }
-    api.collegeBranches(collegeId).then((b) => setBranches(b || [])).catch(() => setBranches([]));
-    api.collegeCohorts(collegeId).then((c) => setCohorts(c || [])).catch(() => setCohorts([]));
-  }, [collegeId]);
+  const need = scopeNeeds(roleObj);
 
   async function assign() {
     if (!role) return;
@@ -270,9 +330,9 @@ function AssignForm({ user, roles, colleges, onCancel, onDone, setErr }) {
     try {
       await api.assignRole({
         user_id: user.id, role,
-        college_id: needCollege ? (collegeId || null) : null,
-        branch_id: needBranch ? (branchId || null) : null,
-        cohort_id: needCohort ? (cohortId || null) : null,
+        college_id: need.college ? (where.college_id || null) : null,
+        branch_id: need.branch ? (where.branch_id || null) : null,
+        cohort_id: need.cohort ? (where.cohort_id || null) : null,
       });
       await onDone();
     } catch (e) { setErr(e.message || "Could not assign role."); }
@@ -290,33 +350,8 @@ function AssignForm({ user, roles, colleges, onCancel, onDone, setErr }) {
           ))}
         </select>
       </Field>
-      {needCollege && (
-        <Field label="College">
-          <select value={collegeId} onChange={(e) => setCollegeId(e.target.value)}
-            className="w-full h-10 rounded-lg border border-slate-200 bg-surface px-3 text-sm">
-            <option value="">Select college…</option>
-            {colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </Field>
-      )}
-      {needBranch && (
-        <Field label="Branch">
-          <select value={branchId} onChange={(e) => setBranchId(e.target.value)} disabled={!collegeId}
-            className="w-full h-10 rounded-lg border border-slate-200 bg-surface px-3 text-sm disabled:opacity-50">
-            <option value="">Select branch…</option>
-            {branches.map((b) => <option key={b.id} value={b.id}>{b.name || b.code}</option>)}
-          </select>
-        </Field>
-      )}
-      {needCohort && (
-        <Field label="Section">
-          <select value={cohortId} onChange={(e) => setCohortId(e.target.value)} disabled={!collegeId}
-            className="w-full h-10 rounded-lg border border-slate-200 bg-surface px-3 text-sm disabled:opacity-50">
-            <option value="">Select section…</option>
-            {cohorts.map((c) => <option key={c.id} value={c.id}>Year {c.year_no}{c.section ? ` · Sec ${c.section}` : ""}</option>)}
-          </select>
-        </Field>
-      )}
+      {role && <ScopePickers need={need} colleges={colleges} value={where} onChange={setWhere} />}
+      {role === "faculty" && <p className="text-xs text-slate-500">Classes this person teaches are set on the Class Teachers page.</p>}
       <div className="flex items-center justify-end gap-2">
         <Button variant="secondary" size="sm" onClick={onCancel}><X size={14} /> Cancel</Button>
         <Button size="sm" onClick={assign} disabled={busy || !role}><Plus size={14} /> {busy ? "Assigning…" : "Assign role"}</Button>
