@@ -370,6 +370,9 @@ class AssetIn(BaseModel):
 class PhotoIn(BaseModel):
     caption: str | None = Field(default=None, max_length=255)
     data_url: str = Field(min_length=20, max_length=4_000_000)
+    # Place in the IQAC workshop file; None = general gallery.
+    section: Literal["permission", "circular", "poster", "inauguration", "day", "closing"] | None = None
+    day_no: int | None = Field(default=None, ge=1, le=60)
 
 
 class AttachmentIn(BaseModel):

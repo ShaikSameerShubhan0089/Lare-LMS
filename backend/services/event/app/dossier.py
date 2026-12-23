@@ -1,0 +1,674 @@
+"""The IQAC workshop file: one PDF per completed workshop, in the order a
+college submits it to its IQAC for NAAC and NBA.
+
+  1. Permission from the management (typed letter, or the signed scan)
+  2. Circular to students (typed, or the signed scan)
+  3. Poster
+  4. Inauguration: agenda, report and photos
+  5. Day-wise report: for every day, the sessions held, resource persons,
+     attendance, topics, a written report and that day's photos
+  6. Closing (valedictory) ceremony: agenda, report and photos
+  7. Annexures: participation and feedback summary, participant list
+     with attendance, and the signatures block
+
+Most of it is drafted from the event's own records (dates, venue, sessions,
+trainers, attendance, feedback, pre/post tests, certificates); staff edit the
+drafts and add the photos. Photos are event_photos rows tagged with a section.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from lare_common.errors import BadRequest, Forbidden
+
+from .core import Ctx, audit, aware, now, rules_of, student_name, user_label
+from .models import (
+    Attendance, Certificate, Enrollment, EventDossier, EventPhoto, EventSession, SessionFeedback,
+    SessionMaterial, Student,
+)
+from .pdfgen import A4, Pdf, wrap
+
+EDITORS = ("admin", "event_coordinator", "hod", "trainer")
+DOWNLOADERS = ("admin", "event_coordinator", "hod")
+PHOTO_SECTIONS = ("permission", "circular", "poster", "inauguration", "day", "closing")
+TYPE_LABEL = {"workshop": "workshop", "bootcamp": "bootcamp", "crt": "campus recruitment training",
+              "fdp": "faculty development programme", "sdp": "skill development programme",
+              "seminar": "seminar", "hackathon": "hackathon", "internship": "internship"}
+# Colleges are in India; sessions are stored in UTC and shown in IST.
+IST = timezone(timedelta(hours=5, minutes=30), "IST")
+
+DEFAULT_INAUGURATION = [
+    {"time": "", "item": "Invocation", "by": ""},
+    {"time": "", "item": "Welcome address", "by": "Programme coordinator"},
+    {"time": "", "item": "Lighting of the lamp", "by": "Chief guest and dignitaries"},
+    {"time": "", "item": "Address by the Principal", "by": "Principal"},
+    {"time": "", "item": "Address by the Head of the Department", "by": "HOD"},
+    {"time": "", "item": "About the programme", "by": "Resource person"},
+    {"time": "", "item": "Vote of thanks", "by": "Student coordinator"},
+]
+DEFAULT_CLOSING = [
+    {"time": "", "item": "Welcome address", "by": "Programme coordinator"},
+    {"time": "", "item": "Programme report", "by": "Programme coordinator"},
+    {"time": "", "item": "Participants share their experience", "by": "Students"},
+    {"time": "", "item": "Address by the chief guest", "by": "Chief guest"},
+    {"time": "", "item": "Distribution of certificates", "by": "Principal and HOD"},
+    {"time": "", "item": "Vote of thanks", "by": "Student coordinator"},
+    {"time": "", "item": "National anthem", "by": "All"},
+]
+
+
+# ---------------------------------------------------------------- helpers
+def _local(d: datetime | None) -> datetime | None:
+    d = aware(d)
+    return d.astimezone(IST) if d else None
+
+
+def _fmt_day(iso_day: str | None) -> str:
+    try:
+        return date.fromisoformat(iso_day).strftime("%d %b %Y")
+    except (TypeError, ValueError):
+        return iso_day or ""
+
+
+def _n_days(ev) -> int:
+    try:
+        return max(1, (date.fromisoformat(ev.end_date) - date.fromisoformat(ev.start_date)).days + 1)
+    except (TypeError, ValueError):
+        return 1
+
+
+def _day_date(ev, day_no: int) -> str:
+    try:
+        return (date.fromisoformat(ev.start_date) + timedelta(days=day_no - 1)).isoformat()
+    except (TypeError, ValueError):
+        return ""
+
+
+def _need_editor(c: Ctx) -> None:
+    if not (c.has(*EDITORS) or c.is_super):
+        raise Forbidden("Only event staff prepare the workshop file", code="FORBIDDEN_ROLE")
+
+
+def _row(s: Session, c: Ctx) -> EventDossier:
+    d = s.execute(select(EventDossier).where(EventDossier.event_id == c.event.id)).scalar_one_or_none()
+    if d is None:
+        d = EventDossier(event_id=c.event.id, data={})
+        s.add(d)
+        s.flush()
+    return d
+
+
+def _records(s: Session, c: Ctx) -> dict:
+    """What the event's own records say, day by day."""
+    ev = c.event
+    sessions = list(s.execute(select(EventSession).where(
+        EventSession.event_id == ev.id, EventSession.status != "cancelled", EventSession.is_demo.is_(False))
+        .order_by(EventSession.starts_at)).scalars())
+    enrolled = list(s.execute(select(Enrollment, Student).join(Student, Student.id == Enrollment.student_id).where(
+        Enrollment.event_id == ev.id, Enrollment.status != "removed")).all())
+    batch_of = {st.id: en.batch for en, st in enrolled}
+    present = list(s.execute(select(Attendance.session_id, Attendance.student_id).where(
+        Attendance.event_id == ev.id, Attendance.status == "present")).all())
+    by_session: dict[str, set] = defaultdict(set)
+    for sid, stid in present:
+        by_session[sid].add(stid)
+    materials: dict[str, list] = defaultdict(list)
+    for m in s.execute(select(SessionMaterial).where(SessionMaterial.event_id == ev.id)).scalars():
+        materials[m.session_id].append(m.title)
+    fb = list(s.execute(select(SessionFeedback).where(SessionFeedback.event_id == ev.id)).scalars())
+    fb_by: dict[str, list] = defaultdict(list)
+    for f in fb:
+        fb_by[f.session_id].append(f)
+    names: dict[str, str] = {}
+
+    def trainer(uid):
+        if uid and uid not in names:
+            names[uid] = user_label(s, ev.id, uid)
+        return names.get(uid) if uid else None
+
+    held_now = now()
+    n = max([_n_days(ev)] + [x.day_no or 1 for x in sessions])
+    days = []
+    for d in range(1, n + 1):
+        rows = []
+        for x in (x for x in sessions if (x.day_no or 1) == d):
+            expected = sum(1 for b in batch_of.values() if not x.batch or x.batch == b)
+            held = x.status == "closed" or (aware(x.ends_at) and aware(x.ends_at) <= held_now)
+            fbs = fb_by.get(x.id, [])
+            st, en = _local(x.starts_at), _local(x.ends_at)
+            rows.append({"id": x.id, "time": f"{st:%I:%M %p} - {en:%I:%M %p}" if st and en else "",
+                         "name": x.name or x.code, "trainer": trainer(x.trainer_id), "room": x.room,
+                         "batch": x.batch, "held": bool(held), "expected": expected,
+                         "present": len(by_session.get(x.id, ())), "materials": materials.get(x.id, []),
+                         "rating": round(sum(f.session_rating for f in fbs) / len(fbs), 2) if fbs else None})
+        days.append({"day_no": d, "date": _day_date(ev, d), "sessions": rows})
+
+    # per-student attendance over held sessions
+    held_ids = [r["id"] for dd in days for r in dd["sessions"] if r["held"]]
+    held_set = set(held_ids)
+    att: dict[str, int] = defaultdict(int)
+    for sid, stid in present:
+        if sid in held_set:
+            att[stid] += 1
+    sess_by_id = {x.id: x for x in sessions}
+    people = []
+    for en, st in enrolled:
+        due = sum(1 for sid in held_ids if not sess_by_id[sid].batch or sess_by_id[sid].batch == en.batch)
+        people.append({"roll_no": st.roll_no, "name": student_name(st), "branch": st.branch,
+                       "year": st.year, "section": st.section, "attended": att.get(st.id, 0), "due": due,
+                       "pct": round(100 * att.get(st.id, 0) / due, 1) if due else None})
+    people.sort(key=lambda r: (r["roll_no"] or ""))
+    certs = s.execute(select(Certificate.id).where(Certificate.event_id == ev.id,
+                                                   Certificate.revoked_at.is_(None))).all()
+    exp_total = sum(r["expected"] for dd in days for r in dd["sessions"] if r["held"])
+    pres_total = sum(r["present"] for dd in days for r in dd["sessions"] if r["held"])
+    minimum = float(rules_of(ev).get("min_attendance_pct") or 75)
+    try:
+        from . import crt_tests
+        tests = crt_tests.report(s, c)
+        conf = tests.get("configured") or {}
+        tests = {k: tests.get(k) for k in ("took_both", "avg_pre", "avg_post", "avg_gain", "improved")}
+        tests["configured"] = bool(conf.get("pre") and conf.get("post"))
+    except Exception:  # noqa: BLE001 — tests are optional
+        tests = {"configured": False}
+
+    def avg(v):
+        return round(sum(v) / len(v), 2) if v else None
+    return {
+        "days": days, "people": people, "trainers": sorted({v for v in names.values() if v}),
+        "stats": {"enrolled": len(enrolled), "sessions": sum(len(dd["sessions"]) for dd in days),
+                  "held": len(held_ids), "attendance_pct": round(100 * pres_total / exp_total, 1) if exp_total else None,
+                  "minimum": minimum, "met_minimum": sum(1 for p in people if p["pct"] is not None and p["pct"] >= minimum),
+                  "certificates": len(certs), "feedback": len(fb),
+                  "session_avg": avg([f.session_rating for f in fb]), "trainer_avg": avg([f.trainer_rating for f in fb]),
+                  "tests": tests},
+    }
+
+
+def _drafts(c: Ctx, rec: dict, data: dict) -> dict:
+    """Ready-to-edit wording built from the event's details."""
+    ev = c.event
+    n = len(rec["days"])
+    kind = TYPE_LABEL.get(ev.type, ev.type or "programme")
+    dept = data.get("department") or ", ".join(ev.branches or []) or "the department"
+    venue = ev.venue or "the college"
+    college = ev.college_name or "the college"
+    coord = data.get("coordinator") or "Programme coordinator"
+    span = f"{_fmt_day(ev.start_date)} to {_fmt_day(ev.end_date)}" if n > 1 else _fmt_day(ev.start_date)
+    first = next((r for dd in rec["days"] for r in dd["sessions"]), None)
+    timing = f", {first['time']}" if first and first["time"] else ""
+    trainers = ", ".join(rec["trainers"]) or "resource persons from LARE"
+    permission = {
+        "to": f"The Principal,\n{college}",
+        "through": f"The Head of the Department, {dept}",
+        "from_name": coord, "from_designation": data.get("coordinator_designation") or "Programme coordinator",
+        "subject": f"Request for permission to conduct a {n}-day {kind} on \"{ev.name}\"",
+        "body": (f"Respected Sir / Madam,\n\nThe Department of {dept} proposes to conduct a {n}-day {kind} on "
+                 f"\"{ev.name}\" from {span} at {venue}, with {trainers} as resource persons. "
+                 + (f"{ev.description.strip()} " if ev.description else "")
+                 + f"\n\nWe kindly request your permission to conduct the programme and to use {venue} for it."
+                 "\n\nThanking you,"),
+        "approved_by": "Principal", "status": "approved",
+    }
+    circular = {
+        "subject": f"{n}-day {kind} on \"{ev.name}\"",
+        "body": (f"All the students of the Department of {dept} are hereby informed that a {n}-day {kind} on "
+                 f"\"{ev.name}\" will be conducted from {span}{timing} at {venue}. "
+                 f"Attendance will be taken in every session. Certificates will be issued to students with at "
+                 f"least {rec['stats']['minimum']:.0f}% attendance. All students are instructed to attend "
+                 "without fail."),
+        "issued_by": "Principal",
+    }
+    days = {}
+    for dd in rec["days"]:
+        held = [r for r in dd["sessions"]]
+        topics = "; ".join(r["name"] for r in held if r["name"])
+        people = sorted({r["trainer"] for r in held if r["trainer"]})
+        att = [f"{r['present']} of {r['expected']}" for r in held if r["held"]]
+        mats = [m for r in held for m in r["materials"]]
+        summary = (f"Day {dd['day_no']} ({_fmt_day(dd['date'])}) covered {topics or 'the planned sessions'}"
+                   + (f", handled by {', '.join(people)}" if people else "") + "."
+                   + (f" Attendance: {'; '.join(att)} students." if att else "")
+                   + (f" Material shared: {', '.join(mats)}." if mats else ""))
+        days[str(dd["day_no"])] = {"topics": topics, "resource_person": ", ".join(people), "summary": summary,
+                                   "outcomes": ""}
+    return {"permission": permission, "circular": circular,
+            "inauguration": {"date": ev.start_date, "agenda": DEFAULT_INAUGURATION, "venue": venue},
+            "closing": {"date": ev.end_date, "agenda": DEFAULT_CLOSING, "venue": venue}, "days": days,
+            "signatories": [{"role": "Programme coordinator", "name": coord}, {"role": "Head of the Department", "name": ""},
+                            {"role": "IQAC coordinator", "name": ""}, {"role": "Principal", "name": ""}]}
+
+
+def _merge(draft, saved):
+    """Saved values win; empty saved values fall back to the draft."""
+    if isinstance(draft, dict) and isinstance(saved, dict):
+        out = dict(draft)
+        for k, v in saved.items():
+            out[k] = _merge(draft.get(k), v) if k in draft else v
+        return out
+    if saved in (None, "", [], {}):
+        return draft
+    return saved
+
+
+def _photos(s: Session, c: Ctx, with_data: bool = False) -> list:
+    rows = s.execute(select(EventPhoto).where(EventPhoto.event_id == c.event.id)
+                     .order_by(EventPhoto.created_at)).scalars().all()
+    return list(rows) if with_data else [
+        {"id": p.id, "section": p.section, "day_no": p.day_no, "caption": p.caption} for p in rows]
+
+
+def _checklist(file: dict, rec: dict, photos: list[dict]) -> list[dict]:
+    def has(section, day=None):
+        return any(p["section"] == section and (day is None or p["day_no"] == day) for p in photos)
+    perm, circ = file["permission"], file["circular"]
+    out = [
+        {"key": "permission", "label": "Permission from the management",
+         "done": has("permission") or bool(perm.get("approved_on")),
+         "hint": "Add the approval date, or upload the signed letter."},
+        {"key": "circular", "label": "Circular", "done": has("circular") or bool(circ.get("date")),
+         "hint": "Add the circular date and number, or upload the signed circular."},
+        {"key": "poster", "label": "Poster", "done": has("poster"), "hint": "Upload the poster."},
+        {"key": "inauguration", "label": "Inauguration agenda and photos",
+         "done": bool(file["inauguration"].get("summary")) and has("inauguration"),
+         "hint": "Write the inauguration report and add photos."},
+    ]
+    for dd in rec["days"]:
+        d = file["days"].get(str(dd["day_no"])) or {}
+        out.append({"key": f"day-{dd['day_no']}", "label": f"Day {dd['day_no']} report and photos",
+                    "done": bool(d.get("summary")) and has("day", dd["day_no"]),
+                    "hint": "Check the report and add that day's photos."})
+    out.append({"key": "closing", "label": "Closing ceremony agenda and photos",
+                "done": bool(file["closing"].get("summary")) and has("closing"),
+                "hint": "Write the closing ceremony report and add photos."})
+    return out
+
+
+# ---------------------------------------------------------------- API
+def get(s: Session, c: Ctx) -> dict:
+    _need_editor(c)
+    rec = _records(s, c)
+    saved = dict(_row(s, c).data or {})
+    file = _merge(_drafts(c, rec, saved), saved)
+    photos = _photos(s, c)
+    checks = _checklist(file, rec, photos)
+    return {"file": file, "records": {"days": rec["days"], "stats": rec["stats"], "trainers": rec["trainers"]},
+            "photos": photos, "checklist": checks, "ready": all(x["done"] for x in checks),
+            "can_download": c.has(*DOWNLOADERS) or c.is_super,
+            "can_edit_all": c.has("admin", "event_coordinator", "hod") or c.is_super}
+
+
+_TOP = ("department", "coordinator", "coordinator_designation", "academic_year", "objectives", "outcomes",
+        "permission", "circular", "inauguration", "closing", "days", "signatories")
+
+
+def save(s: Session, c: Ctx, data: dict) -> dict:
+    _need_editor(c)
+    bad = [k for k in data if k not in _TOP]
+    if bad:
+        raise BadRequest(f"Unknown part: {bad[0]}", code="BAD_FIELD")
+    # Trainers write the day-wise report; the rest is for the coordinators.
+    if not (c.has("admin", "event_coordinator", "hod") or c.is_super) and set(data) - {"days"}:
+        raise Forbidden("Trainers can edit only the day-wise report", code="FORBIDDEN_ROLE")
+    row = _row(s, c)
+    cur = dict(row.data or {})
+    for k, v in data.items():
+        if k == "days" and isinstance(v, dict):
+            days = dict(cur.get("days") or {})
+            for dk, dv in v.items():
+                if not str(dk).isdigit() or not isinstance(dv, dict):
+                    raise BadRequest("Days are keyed by day number", code="BAD_FIELD")
+                days[str(int(dk))] = {**(days.get(str(int(dk))) or {}), **dv}
+            cur["days"] = days
+        elif isinstance(v, dict) and isinstance(cur.get(k), dict):
+            cur[k] = {**cur[k], **v}
+        else:
+            cur[k] = v
+    row.data = cur
+    row.updated_by = c.user_id
+    audit(s, c.user_id, c.event.id, "dossier", row.id, "update", None, {"parts": sorted(data)})
+    s.flush()
+    return get(s, c)
+
+
+# ---------------------------------------------------------------- PDF
+NAVY = (0.09, 0.16, 0.36)
+GREY = (0.4, 0.42, 0.48)
+M = 48  # page margin
+
+
+class _Doc:
+    """Flowing A4 portrait writer on top of the small Pdf class."""
+
+    def __init__(self, title: str, footer: str):
+        self.pdf = Pdf(title)
+        self.footer = footer
+        self.n = 0
+        self.y = 0.0
+        self.W, self.H = A4
+
+    def new_page(self):
+        self.pdf.page(A4)
+        self.n += 1
+        self.y = self.H - M
+        self.pdf.text(M, 26, self.footer, 7.5, "F3", color=GREY)
+        self.pdf.text(self.W - M, 26, f"Page {self.n}", 7.5, "F1", "right", GREY)
+
+    def need(self, h: float):
+        if self.y - h < M:
+            self.new_page()
+
+    def part(self, no: str, title: str):
+        self.new_page()
+        self.pdf.rect(0, self.H - 78, self.W, 78, fill=NAVY)
+        self.pdf.text(M, self.H - 40, no, 10, "F2", color=(0.98, 0.78, 0.3))
+        self.pdf.text(M, self.H - 62, title, 18, "F2", color=(1, 1, 1))
+        self.y = self.H - 104
+
+    def h(self, t: str, size: float = 12):
+        self.need(size * 2.4)
+        self.y -= 4
+        self.pdf.text(M, self.y, t, size, "F2", color=NAVY)
+        self.y -= size * 1.7
+
+    def para(self, t: str, size: float = 10.5, font: str = "F1"):
+        for line in wrap(t or "", size, self.W - 2 * M, font):
+            self.need(size * 1.5)
+            self.pdf.text(M, self.y, line, size, font)
+            self.y -= size * 1.45
+        self.y -= 4
+
+    def kv(self, rows: list[tuple[str, str]], size: float = 10):
+        for k, v in rows:
+            if not v:
+                continue
+            lines = wrap(str(v), size, self.W - 2 * M - 150)
+            self.need(size * 1.5 * len(lines))
+            self.pdf.text(M, self.y, k, size, "F2", color=GREY)
+            for ln in lines:
+                self.pdf.text(M + 150, self.y, ln, size)
+                self.y -= size * 1.45
+        self.y -= 6
+
+    def table(self, head: list[str], rows: list[list], widths: list[float], size: float = 9):
+        total = self.W - 2 * M
+        cols = [w * total / sum(widths) for w in widths]
+
+        def header():
+            self.need(size * 2.2 * 2)
+            self.pdf.rect(M, self.y - size * 0.6, total, size * 1.9, fill=(0.93, 0.94, 0.97))
+            x = M
+            for t, w in zip(head, cols):
+                self.pdf.text(x + 4, self.y + size * 0.15, t, size, "F2")
+                x += w
+            self.y -= size * 2.1
+        header()
+        if not rows:
+            self.pdf.text(M + 4, self.y, "No records.", size, "F3", color=GREY)
+            self.y -= size * 2
+            return
+        for i, r in enumerate(rows):
+            cells = [wrap("" if v is None else str(v), size, w - 8) for v, w in zip(r, cols)]
+            hgt = max(len(c) for c in cells) * size * 1.35 + 4
+            if self.y - hgt < M:
+                self.new_page()
+                header()
+            if i % 2:
+                self.pdf.rect(M, self.y - hgt + size * 1.0, total, hgt, fill=(0.98, 0.98, 0.99))
+            x = M
+            for lines, w in zip(cells, cols):
+                yy = self.y
+                for ln in lines:
+                    self.pdf.text(x + 4, yy, ln, size)
+                    yy -= size * 1.35
+                x += w
+            self.y -= hgt
+        self.y -= 8
+
+    def photos(self, photos: list, per_row: int = 2):
+        if not photos:
+            return
+        gap = 14
+        bw = (self.W - 2 * M - gap * (per_row - 1)) / per_row
+        bh = bw * 0.72
+        for i, ph in enumerate(photos):
+            col = i % per_row
+            if col == 0:
+                self.need(bh + 28)
+            x = M + col * (bw + gap)
+            top = self.y
+            try:
+                im = self.pdf.add_image(ph.data)
+                self.pdf.rect(x, top - bh, bw, bh, fill=(0.96, 0.96, 0.97))
+                self.pdf.image_fit(im, x, top - bh, bw, bh)
+            except Exception:  # noqa: BLE001
+                self.pdf.text(x, top - 20, "(image could not be embedded)", 9, "F3", color=GREY)
+            if ph.caption:
+                self.pdf.text(x + bw / 2, top - bh - 12, ph.caption[:80], 8.5, "F3", "center", GREY)
+            if col == per_row - 1 or i == len(photos) - 1:
+                self.y = top - bh - 26
+
+    def full_image(self, ph, caption: str | None = None):
+        """One scan or the poster, as large as the page allows."""
+        self.need(200)
+        try:
+            im = self.pdf.add_image(ph.data)
+            box_h = self.y - M - 20
+            self.pdf.image_fit(im, M, M + 20, self.W - 2 * M, box_h)
+        except Exception:  # noqa: BLE001
+            self.pdf.text(M, self.y - 20, "(image could not be embedded)", 9, "F3", color=GREY)
+        if caption or ph.caption:
+            self.pdf.text(self.W / 2, M + 6, (caption or ph.caption)[:100], 8.5, "F3", "center", GREY)
+        self.y = M
+
+
+def _letter(doc: _Doc, college: str, d: dict, kind: str):
+    """A typed letter or circular, laid out like the college's letterhead copy."""
+    p = doc.pdf
+    p.text(doc.W / 2, doc.y, college, 14, "F2", "center", NAVY)
+    doc.y -= 16
+    if d.get("department_line"):
+        p.text(doc.W / 2, doc.y, d["department_line"], 10, "F1", "center", GREY)
+        doc.y -= 14
+    p.line(M, doc.y, doc.W - M, doc.y, NAVY, 1.2)
+    doc.y -= 22
+    ref = d.get("ref_no") or ""
+    p.text(M, doc.y, f"Ref: {ref}" if ref else "", 10)
+    p.text(doc.W - M, doc.y, f"Date: {_fmt_day(d.get('date'))}" if d.get("date") else "", 10, "F1", "right")
+    doc.y -= 26
+    if kind == "circular":
+        p.text(doc.W / 2, doc.y, "CIRCULAR", 13, "F2", "center")
+        doc.y -= 22
+    else:
+        doc.para("To,\n" + (d.get("to") or ""))
+        if d.get("through"):
+            doc.para("Through: " + d["through"])
+        doc.para(f"From: {d.get('from_name') or ''}" + (f", {d['from_designation']}" if d.get("from_designation") else ""))
+    if d.get("subject"):
+        doc.para("Subject: " + d["subject"], 10.5, "F2")
+    doc.para(d.get("body") or "")
+    doc.y -= 30
+    if kind == "circular":
+        doc.need(60)
+        p.text(doc.W - M, doc.y, d.get("issued_by") or "Principal", 10.5, "F2", "right")
+        doc.y -= 30
+        doc.para("Copy to: all class teachers, notice boards, the IQAC.", 9, "F3")
+    else:
+        doc.need(90)
+        p.text(M, doc.y, "Yours faithfully,", 10.5)
+        p.text(M, doc.y - 40, d.get("from_name") or "", 10.5, "F2")
+        p.text(doc.W - M, doc.y, "Approved / Permitted", 10.5, "F2", "right")
+        p.text(doc.W - M, doc.y - 40, d.get("approved_by") or "Principal", 10.5, "F2", "right")
+        if d.get("approved_on"):
+            p.text(doc.W - M, doc.y - 54, f"on {_fmt_day(d['approved_on'])}", 9, "F1", "right", GREY)
+        doc.y -= 70
+
+
+def _ceremony(doc: _Doc, d: dict, photos: list):
+    doc.kv([("Date", _fmt_day(d.get("date"))), ("Time", d.get("time")), ("Venue", d.get("venue")),
+            ("Chief guest", d.get("chief_guest")), ("Dignitaries", d.get("guests"))])
+    doc.h("Agenda", 11)
+    agenda = [a for a in (d.get("agenda") or []) if (a.get("item") or "").strip()]
+    doc.table(["Time", "Programme", "By"], [[a.get("time"), a.get("item"), a.get("by")] for a in agenda], [14, 52, 34])
+    if d.get("summary"):
+        doc.h("Report", 11)
+        doc.para(d["summary"])
+    if photos:
+        doc.h("Photos", 11)
+        doc.photos(photos)
+
+
+def build_pdf(s: Session, c: Ctx) -> tuple[bytes, str]:
+    if not (c.has(*DOWNLOADERS) or c.is_super):
+        raise Forbidden("Only the coordinators and the HOD download the workshop file", code="FORBIDDEN_ROLE")
+    ev = c.event
+    rec = _records(s, c)
+    saved = dict(_row(s, c).data or {})
+    f = _merge(_drafts(c, rec, saved), saved)
+    photos = _photos(s, c, with_data=True)
+    by = lambda sec, day=None: [p for p in photos if p.section == sec and (day is None or p.day_no == day)]  # noqa: E731
+    n = len(rec["days"])
+    kind = TYPE_LABEL.get(ev.type, ev.type or "programme")
+    college = ev.college_name or ""
+    dept = f.get("department") or ", ".join(ev.branches or [])
+    doc = _Doc(f"{ev.name} - workshop file", f"{ev.name} · {college} · workshop file for IQAC")
+
+    # cover
+    doc.new_page()
+    p, W, H = doc.pdf, doc.W, doc.H
+    p.rect(0, H - 300, W, 300, fill=NAVY)
+    p.text(W / 2, H - 80, college, 16, "F2", "center", (1, 1, 1))
+    if dept:
+        p.text(W / 2, H - 102, f"Department of {dept}", 11, "F1", "center", (0.85, 0.88, 0.95))
+    p.text(W / 2, H - 150, "WORKSHOP FILE", 12, "F2", "center", (0.98, 0.78, 0.3))
+    yy = H - 182
+    for line in wrap(ev.name, 22, W - 2 * M, "F2"):
+        p.text(W / 2, yy, line, 22, "F2", "center", (1, 1, 1))
+        yy -= 28
+    p.text(W / 2, yy - 4, f"A {n}-day {kind}", 11, "F3", "center", (0.85, 0.88, 0.95))
+    doc.y = H - 340
+    doc.kv([("Dates", f"{_fmt_day(ev.start_date)} to {_fmt_day(ev.end_date)}"), ("Venue", ev.venue),
+            ("Academic year", f.get("academic_year")), ("Coordinator", f.get("coordinator")),
+            ("Resource persons", ", ".join(rec["trainers"])),
+            ("Participants", str(rec["stats"]["enrolled"])),
+            ("Submitted to", "Internal Quality Assurance Cell (IQAC)")], 10.5)
+    doc.h("Contents", 12)
+    parts = ["1. Permission from the management", "2. Circular", "3. Poster",
+             "4. Inauguration: agenda, report and photos",
+             f"5. Day-wise report (Day 1 to Day {n})", "6. Closing ceremony: agenda, report and photos",
+             "7. Annexures: participation, feedback, participant list, signatures"]
+    for t in parts:
+        doc.para(t, 10.5)
+    if f.get("objectives"):
+        doc.h("Objectives", 12)
+        doc.para(f["objectives"])
+
+    # 1 permission
+    doc.part("PART 1", "Permission from the management")
+    scans = by("permission")
+    if scans:
+        for i, ph in enumerate(scans):
+            if i:
+                doc.new_page()
+            doc.full_image(ph)
+    else:
+        _letter(doc, college, {**f["permission"], "department_line": f"Department of {dept}" if dept else ""}, "letter")
+
+    # 2 circular
+    doc.part("PART 2", "Circular")
+    scans = by("circular")
+    if scans:
+        for i, ph in enumerate(scans):
+            if i:
+                doc.new_page()
+            doc.full_image(ph)
+    else:
+        _letter(doc, college, {**f["circular"], "department_line": f"Department of {dept}" if dept else ""}, "circular")
+
+    # 3 poster
+    doc.part("PART 3", "Poster")
+    posters = by("poster")
+    if posters:
+        for i, ph in enumerate(posters):
+            if i:
+                doc.new_page()
+            doc.full_image(ph)
+    else:
+        doc.para("Poster not attached.", 10, "F3")
+
+    # 4 inauguration
+    doc.part("PART 4", "Inauguration")
+    _ceremony(doc, f["inauguration"], by("inauguration"))
+
+    # 5 day-wise
+    for dd in rec["days"]:
+        dn = dd["day_no"]
+        d = f["days"].get(str(dn)) or {}
+        doc.part(f"PART 5 · DAY {dn} OF {n}", f"Day {dn} · {_fmt_day(dd['date'])}")
+        doc.kv([("Topics", d.get("topics")), ("Resource person", d.get("resource_person"))])
+        rows = [[r["time"], r["name"], r["trainer"] or "", (r["room"] or "") + (f" ({r['batch']})" if r["batch"] else ""),
+                 f"{r['present']} / {r['expected']}" if r["held"] else "Not held",
+                 r["rating"] if r["rating"] is not None else ""] for r in dd["sessions"]]
+        doc.h("Sessions", 11)
+        doc.table(["Time", "Session", "Resource person", "Room", "Present", "Rating"], rows, [24, 28, 19, 11, 10, 8])
+        if d.get("summary"):
+            doc.h("Report", 11)
+            doc.para(d["summary"])
+        if d.get("outcomes"):
+            doc.h("Outcomes", 11)
+            doc.para(d["outcomes"])
+        pics = by("day", dn)
+        if pics:
+            doc.h("Photos", 11)
+            doc.photos(pics)
+
+    # 6 closing
+    doc.part("PART 6", "Closing ceremony")
+    _ceremony(doc, f["closing"], by("closing"))
+
+    # 7 annexures
+    st = rec["stats"]
+    doc.part("PART 7", "Annexures")
+    doc.h("Participation and feedback", 12)
+    t = st.get("tests") or {}
+    doc.table(["Measure", "Value"], [
+        ["Students enrolled", st["enrolled"]], ["Sessions planned / held", f"{st['sessions']} / {st['held']}"],
+        ["Overall attendance", f"{st['attendance_pct']}%" if st["attendance_pct"] is not None else "–"],
+        [f"Students with {st['minimum']:.0f}% attendance or more", st["met_minimum"]],
+        ["Certificates issued", st["certificates"]],
+        ["Feedback responses", st["feedback"]],
+        ["Average session rating (out of 5)", st["session_avg"] if st["session_avg"] is not None else "–"],
+        ["Average trainer rating (out of 5)", st["trainer_avg"] if st["trainer_avg"] is not None else "–"],
+    ] + ([["Pre-test average", f"{t.get('avg_pre')}%"], ["Post-test average", f"{t.get('avg_post')}%"],
+          ["Average improvement", f"{t.get('avg_gain')} points"]] if t.get("configured") and t.get("took_both") else []),
+        [60, 40])
+    if f.get("outcomes"):
+        doc.h("Outcomes of the programme", 12)
+        doc.para(f["outcomes"])
+    doc.h("Participant list with attendance", 12)
+    doc.table(["#", "Roll no", "Name", "Branch", "Year / Sec", "Attended", "%"],
+              [[i + 1, r["roll_no"], r["name"], r["branch"] or "", f"{r['year'] or ''} {r['section'] or ''}".strip(),
+                f"{r['attended']} / {r['due']}", r["pct"] if r["pct"] is not None else ""]
+               for i, r in enumerate(rec["people"])], [5, 15, 30, 12, 12, 13, 8], 8.5)
+    gallery = [ph for ph in photos if not ph.section]
+    if gallery:
+        doc.h("More photos", 12)
+        doc.photos(gallery)
+    doc.need(160)
+    doc.h("Signatures", 12)
+    sig = [x for x in (f.get("signatories") or []) if x.get("role")]
+    cols = 4 if len(sig) >= 4 else max(1, len(sig))
+    cw = (W - 2 * M) / cols
+    top = doc.y - 50
+    for i, x in enumerate(sig[:8]):
+        cx = M + (i % cols) * cw + cw / 2
+        ty = top - (i // cols) * 80
+        p.line(cx - cw / 2 + 10, ty, cx + cw / 2 - 10, ty, GREY, 0.6)
+        p.text(cx, ty - 12, x.get("name") or "", 9.5, "F2", "center")
+        p.text(cx, ty - 24, x.get("role") or "", 8.5, "F1", "center", GREY)
+    safe = "".join(ch if ch.isalnum() else "-" for ch in ev.name)[:50].strip("-")
+    return doc.pdf.output(), f"Workshop-file-{safe}-{ev.start_date}.pdf"
