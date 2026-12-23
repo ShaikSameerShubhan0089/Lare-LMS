@@ -123,3 +123,37 @@ class HintUse(Base):
     text: Mapped[str] = mapped_column(String(4000))
     ai_generated: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+# ---------------------------------------------------------------- sheets & profiles
+class CodingSheet(Base):
+    """An ordered list of practice problems: a topic sheet or a company set."""
+    __tablename__ = "coding_sheets"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    kind: Mapped[str] = mapped_column(String(16), default="topic")  # topic|company
+    title: Mapped[str] = mapped_column(String(255))
+    company: Mapped[str | None] = mapped_column(String(128))
+    description: Mapped[str | None] = mapped_column(String(2000))
+    problem_ids: Mapped[list] = mapped_column(JSON, default=list)
+    college_id: Mapped[str | None] = mapped_column(String(64), index=True)  # None = every college
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class ExternalProfile(Base):
+    """A student's public handle on Codeforces, CodeChef or LeetCode, with the
+    last rating read from that site."""
+    __tablename__ = "external_profiles"
+    __table_args__ = (UniqueConstraint("user_id", "platform", name="uq_external_profile"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(String(64), index=True)
+    platform: Mapped[str] = mapped_column(String(16))
+    handle: Mapped[str] = mapped_column(String(64))
+    rating: Mapped[int | None] = mapped_column(Integer)
+    max_rating: Mapped[int | None] = mapped_column(Integer)
+    rank: Mapped[str | None] = mapped_column(String(64))
+    solved: Mapped[int | None] = mapped_column(Integer)
+    fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(String(255))

@@ -12,8 +12,11 @@ export const stateLabel = (s) => (STATES.find(([k]) => k === s) || [s, s])[1];
 export const STAFF_ROLES = ["admin", "hod", "event_coordinator", "trainer", "mentor", "judge"];
 export const ROLE_LABEL = {
   admin: "Admin", hod: "HOD", event_coordinator: "Coordinator", trainer: "Trainer", mentor: "Mentor",
-  judge: "Judge", student: "Student", super_admin: "Super admin",
+  judge: "Judge", industry_mentor: "Industry mentor", student: "Student", super_admin: "Super admin",
 };
+
+// sessionStorage key: an adopted idea that pre-fills the project proposal.
+export const IDEA_DRAFT_KEY = "wem.ideaDraft";
 
 export function fmtDate(v, withTime = true) {
   if (!v) return "—";

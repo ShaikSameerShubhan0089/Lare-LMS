@@ -40,7 +40,8 @@ def _is_member(s: Session, c: Ctx, t: Team) -> bool:
 
 
 def _is_staff_for(c: Ctx, t: Team) -> bool:
-    return c.has(*PLANNERS) or ("mentor" in c.roles and t.mentor_user_id == c.user_id)
+    return c.has(*PLANNERS) or ("mentor" in c.roles and t.mentor_user_id == c.user_id) or \
+        ("industry_mentor" in c.roles and t.industry_mentor_id == c.user_id)
 
 
 def _can_edit(s: Session, c: Ctx, t: Team) -> bool:

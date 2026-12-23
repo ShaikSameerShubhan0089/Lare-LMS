@@ -28,13 +28,24 @@ from .schemas import (
     AcademicYearIn, AccessCodeIn, AccessCodeStatusIn, AccessValidateIn, AssignmentIn,
     BranchIn, CohortIn, CollegeIn, ConfigIn, ScheduleSlotIn,
 )
+from .models import AccessCode, Cohort
 from .service import InstitutionService
 
 bp = Blueprint("institution", __name__)
 
 MANAGE = ("super_admin", "company_admin")
 MANAGE_COLLEGE = ("super_admin", "company_admin", "college_admin")
-READ = ("super_admin", "company_admin", "college_admin", "trainer")
+READ = ("super_admin", "company_admin", "college_admin", "trainer",
+        "principal", "dean", "hod", "faculty", "tpo")
+# Access IDs: the college coordinator and the placement officer
+# (tpo holds institution.access.manage by default).
+ACCESS = (*MANAGE_COLLEGE, "tpo")
+
+
+def _guard(cid: str | None) -> None:
+    """Every college-level route acts only on a college in the caller's scope."""
+    if not current_scope().allows_college(cid):
+        raise Forbidden("Outside your college scope")
 
 
 def _svc() -> InstitutionService:
@@ -75,9 +86,7 @@ def list_colleges():
 @bp.get("/lms/v1/colleges/<cid>")
 @require_roles(*READ)
 def get_college(cid):
-    scope = current_scope()
-    if not scope.unrestricted and cid not in scope.college_ids:
-        raise Forbidden("Outside your college scope")
+    _guard(cid)
     with _db().session() as s:
         return ok(_svc().college_out(_svc().get_college(s, cid)))
 
@@ -86,6 +95,7 @@ def get_college(cid):
 @bp.post("/lms/v1/colleges/<cid>/branches")
 @require_roles(*MANAGE_COLLEGE)
 def add_branch(cid):
+    _guard(cid)
     data = _parse(BranchIn, request.get_json(silent=True))
     with _db().session() as s:
         return created(_svc().branch_out(_svc().add_branch(s, cid, data)))
@@ -94,6 +104,7 @@ def add_branch(cid):
 @bp.get("/lms/v1/colleges/<cid>/branches")
 @require_roles(*READ)
 def list_branches(cid):
+    _guard(cid)
     with _db().session() as s:
         return ok([_svc().branch_out(b) for b in _svc().list_branches(s, cid)])
 
@@ -102,6 +113,7 @@ def list_branches(cid):
 @bp.post("/lms/v1/colleges/<cid>/calendar")
 @require_roles(*MANAGE_COLLEGE)
 def add_year(cid):
+    _guard(cid)
     data = _parse(AcademicYearIn, request.get_json(silent=True))
     with _db().session() as s:
         ay = _svc().add_academic_year(s, cid, data)
@@ -111,6 +123,7 @@ def add_year(cid):
 @bp.get("/lms/v1/colleges/<cid>/calendar")
 @require_roles(*READ)
 def list_calendar(cid):
+    _guard(cid)
     with _db().session() as s:
         return ok(_svc().list_calendar(s, cid))
 
@@ -119,6 +132,7 @@ def list_calendar(cid):
 @bp.post("/lms/v1/colleges/<cid>/cohorts")
 @require_roles(*MANAGE_COLLEGE)
 def add_cohort(cid):
+    _guard(cid)
     data = _parse(CohortIn, request.get_json(silent=True))
     with _db().session() as s:
         return created(_svc().cohort_out(_svc().add_cohort(s, cid, data)))
@@ -127,6 +141,7 @@ def add_cohort(cid):
 @bp.get("/lms/v1/colleges/<cid>/cohorts")
 @require_roles(*READ)
 def list_cohorts(cid):
+    _guard(cid)
     with _db().session() as s:
         return ok([_svc().cohort_out(c) for c in _svc().list_cohorts(s, cid)])
 
@@ -135,6 +150,7 @@ def list_cohorts(cid):
 @bp.post("/lms/v1/colleges/<cid>/schedule")
 @require_roles(*MANAGE_COLLEGE)
 def add_slot(cid):
+    _guard(cid)
     data = _parse(ScheduleSlotIn, request.get_json(silent=True))
     with _db().session() as s:
         return created(_svc().slot_out(_svc().add_slot(s, cid, data)))
@@ -143,6 +159,7 @@ def add_slot(cid):
 @bp.get("/lms/v1/colleges/<cid>/schedule")
 @require_roles(*READ)
 def list_schedule(cid):
+    _guard(cid)
     with _db().session() as s:
         return ok([_svc().slot_out(sl) for sl in _svc().list_schedule(s, cid)])
 
@@ -151,6 +168,7 @@ def list_schedule(cid):
 @bp.post("/lms/v1/colleges/<cid>/assignments")
 @require_roles(*MANAGE_COLLEGE)
 def assign(cid):
+    _guard(cid)
     data = _parse(AssignmentIn, request.get_json(silent=True))
     with _db().session() as s:
         a = _svc().assign(s, cid, data)
@@ -160,6 +178,7 @@ def assign(cid):
 @bp.get("/lms/v1/colleges/<cid>/config")
 @require_roles(*READ)
 def get_config(cid):
+    _guard(cid)
     with _db().session() as s:
         c = _svc().get_college(s, cid)
         return ok({"passing_threshold": c.passing_threshold,
@@ -169,6 +188,7 @@ def get_config(cid):
 @bp.put("/lms/v1/colleges/<cid>/config")
 @require_roles(*MANAGE_COLLEGE)
 def put_config(cid):
+    _guard(cid)
     data = _parse(ConfigIn, request.get_json(silent=True))
     with _db().session() as s:
         c = _svc().update_config(s, cid, data)
@@ -177,11 +197,21 @@ def put_config(cid):
 
 
 # ---------- Access Gate ----------
+def _guard_code(s, code_id: str) -> None:
+    ac = s.get(AccessCode, code_id)
+    if ac is not None:
+        _guard(ac.college_id)
+
+
+
 @bp.post("/lms/v1/access/codes")
-@require_roles(*MANAGE_COLLEGE)
+@require_roles(*ACCESS)
 def create_access_code():
     data = _parse(AccessCodeIn, request.get_json(silent=True))
     with _db().session() as s:
+        cohort = s.get(Cohort, data.cohort_id)
+        if cohort is not None:
+            _guard(cohort.college_id)
         ac = _svc().create_access_code(s, data, current_identity().user_id)
         return created(_svc().access_code_out(ac))
 
@@ -190,22 +220,27 @@ def create_access_code():
 @require_roles(*READ)
 def list_access_codes():
     cohort_id = request.args.get("cohort_id")
+    scope = current_scope()
     with _db().session() as s:
-        return ok([_svc().access_code_out(ac) for ac in _svc().list_access_codes(s, cohort_id)])
+        rows = [ac for ac in _svc().list_access_codes(s, cohort_id)
+                if scope.allows_college(ac.college_id)]
+        return ok([_svc().access_code_out(ac) for ac in rows])
 
 
 @bp.post("/lms/v1/access/codes/<cid>/status")
-@require_roles(*MANAGE_COLLEGE)
+@require_roles(*ACCESS)
 def set_access_status(cid):
     data = _parse(AccessCodeStatusIn, request.get_json(silent=True))
     with _db().session() as s:
+        _guard_code(s, cid)
         return ok(_svc().access_code_out(_svc().set_access_status(s, cid, data.status)))
 
 
 @bp.post("/lms/v1/access/codes/<cid>/regenerate")
-@require_roles(*MANAGE_COLLEGE)
+@require_roles(*ACCESS)
 def regenerate_access_code(cid):
     with _db().session() as s:
+        _guard_code(s, cid)
         return ok(_svc().access_code_out(_svc().regenerate_access_code(s, cid)))
 
 

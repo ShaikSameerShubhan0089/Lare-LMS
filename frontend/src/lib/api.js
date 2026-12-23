@@ -259,6 +259,8 @@ export const api = {
   // LARE Learn — coding practice bank (feeds the Skill Map). Same sandbox as
   // Drive coding rounds, but a student-facing practice surface.
   practiceProblems: (params = "") => request(`/lms/v1/practice/problems${params}`),
+  // Topic sheets, company sets, complexity feedback and external profiles.
+  practiceX: (path, opts) => request(`/lms/v1/practice${path}`, opts),
   practiceOpen: (problem_id, language) =>
     request("/lms/v1/practice/session", { method: "POST", body: { problem_id, language } }),
   practiceRun: (sid, code) =>
@@ -520,7 +522,8 @@ export const api = {
   verifyCertificate: (verifyId) => request(`/verify/${verifyId}`, { auth: false }),
 
   // ---- AI Tutor ----
-  tutorChat: (message, session_id, context) => request("/ai/v1/tutor/chat", { method: "POST", body: { message, session_id, context } }),
+  tutorChat: (message, session_id, context, language = "en") => request("/ai/v1/tutor/chat", { method: "POST", body: { message, session_id, context, language } }),
+  academics: (path, opts) => request(`/lms/v1/academics${path}`, opts),
   tutorSessions: () => request("/ai/v1/tutor/sessions"),
   tutorMessages: (sid) => request(`/ai/v1/tutor/sessions/${sid}/messages`),
   studyPlan: (variables) => request("/ai/v1/tutor/study-plan", { method: "POST", body: { variables } }),
@@ -540,6 +543,11 @@ export const api = {
   aptitudeAnswer: (drillId, item_id, option, elapsed_ms) =>
     request(`/lms/v1/aptitude/drills/${drillId}/answer`, { method: "POST", body: { item_id, option, elapsed_ms } }),
   aptitudeSummary: () => request("/lms/v1/aptitude/summary"),
+  // Aptitude practice: speed trainer, mocks, weekly test, error log, concepts, writing.
+  apx: (path = "", opts) => request(`/lms/v1/aptitude/practice${path}`, opts),
+  // Offers and onboarding, soft skills, LinkedIn review.
+  jobs: (path, opts) => request(`/lms/v1/jobs${path}`, opts),
+  innovation: (path, opts) => request(`/lms/v1/innovation${path}`, opts),
 
   // ---- University syllabus & exam prep ----
   syllabi: (all = false) => request(`/lms/v1/syllabi${all ? "?all=1" : ""}`),
@@ -613,6 +621,7 @@ export const api = {
   commentPaper: (id, body) => request(`/lms/v1/research/papers/${id}/comments`, { method: "POST", body }),
   resolvePaperComment: (id, cid, resolved = true) => request(`/lms/v1/research/papers/${id}/comments/${cid}/resolve`, { method: "POST", body: { resolved } }),
   paperVersion: (id, n) => request(`/lms/v1/research/papers/${id}/versions/${n}`),
+  paperOriginality: (id) => request(`/lms/v1/research/papers/${id}/originality`),
   aiReviewPaper: (id, section_key) => request(`/lms/v1/research/papers/${id}/ai-review`, { method: "POST", body: { section_key } }),
   addPublication: (id, body) => request(`/lms/v1/research/papers/${id}/publications`, { method: "POST", body }),
   patchPublication: (id, body) => request(`/lms/v1/research/publications/${id}`, { method: "PATCH", body }),

@@ -13,16 +13,24 @@ import Judging from "./manage/Judging.jsx";
 import Certs from "./manage/Certs.jsx";
 import Reports from "./manage/Reports.jsx";
 import Dashboard from "./manage/Dashboard.jsx";
+import { Impact, Planner, TrainerTools } from "./manage/Programs.jsx";
+import { Allocation, Reviews, ShowcaseQueue } from "./manage/ProjectTrack.jsx";
 
 const TABS = [
   ["dashboard", "Dashboard", ["admin", "hod", "event_coordinator"]],
   ["setup", "Setup", ["admin", "hod", "event_coordinator"]],
   ["roster", "Roster", ["admin", "hod", "event_coordinator", "trainer", "mentor"]],
-  ["teams", "Teams & projects", ["admin", "hod", "event_coordinator", "trainer", "mentor", "judge"]],
+  ["teams", "Teams & projects", ["admin", "hod", "event_coordinator", "trainer", "mentor", "judge", "industry_mentor"]],
+  ["allocation", "Guide allocation", ["admin", "hod", "event_coordinator"]],
+  ["reviews", "Project reviews", ["admin", "hod", "event_coordinator", "trainer", "mentor", "judge", "industry_mentor"]],
+  ["showcase", "Showcase", ["admin", "hod", "event_coordinator"]],
+  ["plan", "Program planner", ["admin", "hod", "event_coordinator"]],
+  ["trainer", "Trainer tools", ["admin", "event_coordinator", "trainer"]],
   ["attendance", "Attendance", ["admin", "hod", "event_coordinator", "trainer"]],
   ["judging", "Submissions & judging", ["admin", "hod", "event_coordinator", "judge", "mentor"]],
   ["certificates", "Certificates", ["admin", "hod", "event_coordinator"]],
   ["reports", "Reports & messages", ["admin", "hod", "event_coordinator"]],
+  ["impact", "Impact report", ["admin", "hod", "event_coordinator"]],
 ];
 
 export default function Manage() {
@@ -57,6 +65,12 @@ export default function Manage() {
           {tab === "setup" && <Setup {...props} />}
           {tab === "roster" && <Roster {...props} />}
           {tab === "teams" && <TeamsBoard {...props} />}
+          {tab === "allocation" && <Allocation {...props} />}
+          {tab === "reviews" && <Reviews {...props} />}
+          {tab === "showcase" && <ShowcaseQueue {...props} />}
+          {tab === "plan" && <Planner {...props} />}
+          {tab === "trainer" && <TrainerTools {...props} />}
+          {tab === "impact" && <Impact {...props} />}
           {tab === "attendance" && <AttendanceAdmin {...props} />}
           {tab === "judging" && <Judging {...props} />}
           {tab === "certificates" && <Certs {...props} />}

@@ -273,7 +273,8 @@ def _member(s: Session, c: Ctx, t: Team) -> bool:
 
 
 def _guide(c: Ctx, t: Team) -> bool:
-    return c.has(*STAFF) or ("mentor" in c.roles and t.mentor_user_id == c.user_id)
+    return c.has(*STAFF) or ("mentor" in c.roles and t.mentor_user_id == c.user_id) or \
+        ("industry_mentor" in c.roles and t.industry_mentor_id == c.user_id)
 
 
 def _team(s: Session, c: Ctx, team_id: str) -> Team:
@@ -555,7 +556,19 @@ def _export_data(s: Session, c: Ctx, t: Team, kind: str, n: int | None) -> dict:
         "college": c.event.college_name or "", "guide": user_label(s, c.event.id, t.mentor_user_id) if t.mentor_user_id else "",
         "date": now().strftime("%B %Y"), "version": n or r.version_no,
         "sections": [x for x in secs if (x["body"] or "").strip()],
+        "diagrams": _diagram_images(s, t.id),
     }
+
+
+def _diagram_images(s: Session, team_id: str) -> dict:
+    from .project_track import diagram_images
+    return diagram_images(s, team_id)
+
+
+def _png_size(png: bytes) -> tuple[int, int]:
+    import struct
+    w, h = struct.unpack(">II", png[16:24])
+    return max(w, 1), max(h, 1)
 
 
 def _blocks(body: str) -> list[tuple[str, str]]:
@@ -570,6 +583,9 @@ def _blocks(body: str) -> list[tuple[str, str]]:
         line = raw.strip()
         if not line:
             flush()
+        elif re.match(r"^\[diagram:\s*[^\]]+\]$", line, re.I):
+            flush()
+            out.append(("d", re.match(r"^\[diagram:\s*([^\]]+)\]$", line, re.I).group(1).strip()))
         elif line.startswith("#"):
             flush()
             out.append(("h", line.lstrip("#").strip()))
@@ -656,6 +672,20 @@ def export_pdf(s: Session, c: Ctx, team_id: str, kind: str, n: int | None = None
         pdf.text(M, y - 16, f"{i}. {sec['title']}", 16, "F2", color=ink)
         y -= 40
         for kind_, text in _blocks(sec["body"]):
+            if kind_ == "d":
+                img = d["diagrams"].get(text.lower())
+                if not img:
+                    continue
+                pw, ph = _png_size(img[1])
+                box_w = W - 2 * M
+                h = min(320, box_w * ph / pw)
+                if y - h - 24 < M + 10:
+                    y = new_page()
+                pdf.image_fit(pdf.add_image(img[1]), M, y - h, box_w, h)
+                y -= h + 14
+                pdf.text(W / 2, y, img[0], 9.5, "F3", "center", grey)
+                y -= 18
+                continue
             size, font, indent, lead = 11, "F1", 0, 16
             if kind_ == "h":
                 size, font, lead = 12.5, "F2", 18
@@ -716,11 +746,33 @@ def _p(runs: str = "", style=None, align=None, before=None, after=None, page_bre
     return f"<w:p>{ppr}{runs}</w:p>"
 
 
+def _drawing(n: int, png: bytes) -> str:
+    """An inline picture paragraph (DrawingML), scaled to the text width."""
+    pw, ph = _png_size(png)
+    cx = 5_760_000                     # 16 cm text width in EMU
+    cy = int(cx * ph / pw)
+    if cy > 8_000_000:
+        cy = 8_000_000
+        cx = int(cy * pw / ph)
+    return ('<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing>'
+            f'<wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="{cx}" cy="{cy}"/>'
+            f'<wp:docPr id="{n}" name="Diagram {n}"/>'
+            '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+            '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+            '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+            f'<pic:nvPicPr><pic:cNvPr id="{n}" name="image{n}.png"/><pic:cNvPicPr/></pic:nvPicPr>'
+            f'<pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rIdImg{n}"/>'
+            '<a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+            f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
+            '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>')
+
+
 def export_docx(s: Session, c: Ctx, team_id: str, kind: str, n: int | None = None) -> tuple[bytes, str]:
     t = _team(s, c, team_id)
     d = _export_data(s, c, t, kind, n)
     grey = "6B7280"
     body = []
+    media: list[bytes] = []
     # title page
     body.append(_p(_run(d["college"].upper(), bold=True, size=14), align="center", before=1600, after=600)
                 if d["college"] else _p(before=1600))
@@ -759,6 +811,13 @@ def export_docx(s: Session, c: Ctx, team_id: str, kind: str, n: int | None = Non
     for i, sec in enumerate(d["sections"], 1):
         body.append(_p(_run(f"{i}. {sec['title']}"), style="Heading1", page_break_before=(i == 1)))
         for kind_, text in _blocks(sec["body"]):
+            if kind_ == "d":
+                img = d["diagrams"].get(text.lower())
+                if img:
+                    media.append(img[1])
+                    body.append(_drawing(len(media), img[1]))
+                    body.append(_p(_run(img[0], italic=True, size=9.5, color=grey), align="center", after=200))
+                continue
             if kind_ == "h":
                 body.append(_p(_run(text), style="Heading2"))
             elif kind_ == "b":
@@ -798,6 +857,7 @@ def export_docx(s: Session, c: Ctx, team_id: str, kind: str, n: int | None = Non
           '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
           '<Default Extension="xml" ContentType="application/xml"/>'
+          '<Default Extension="png" ContentType="image/png"/>'
           '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
           '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
           '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>'
@@ -816,7 +876,9 @@ def export_docx(s: Session, c: Ctx, team_id: str, kind: str, n: int | None = Non
                 '<Relationship Id="rIdNum" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>'
                 '<Relationship Id="rIdSettings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'
                 '<Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>'
-                '</Relationships>')
+                + "".join(f'<Relationship Id="rIdImg{i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image{i}.png"/>'
+                          for i in range(1, len(media) + 1))
+                + '</Relationships>')
     stamp = now().strftime("%Y-%m-%dT%H:%M:%SZ")
     core = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
@@ -836,4 +898,6 @@ def export_docx(s: Session, c: Ctx, team_id: str, kind: str, n: int | None = Non
         z.writestr("word/settings.xml", settings)
         z.writestr("word/footer1.xml", footer)
         z.writestr("docProps/core.xml", core)
+        for i, png in enumerate(media, 1):
+            z.writestr(f"word/media/image{i}.png", png)
     return buf.getvalue(), f"{t.code}-{kind}-v{d['version']}.docx"

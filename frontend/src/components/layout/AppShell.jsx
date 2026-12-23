@@ -2,6 +2,7 @@ import { useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
+  Lightbulb,
   BookOpen,
   Trophy,
   Swords,
@@ -44,6 +45,7 @@ import {
   Microscope,
   Medal,
   FileCheck2,
+  Timer,
 } from "lucide-react";
 import { BrandTile } from "../ui/Brand.jsx";
 import { Badge } from "../ui/primitives.jsx";
@@ -53,13 +55,17 @@ import { getTheme, toggleTheme } from "../../lib/theme.js";
 const RECRUITER_ROLES = ["recruiter", "company_admin", "super_admin"];
 const STAFF_ROLES = ["super_admin", "company_admin", "college_admin", "trainer"];
 const PLATFORM_ADMIN = ["super_admin", "company_admin"];
+const ACCESS_ROLES = ["super_admin", "company_admin", "college_admin", "tpo", "trainer"];
 const ANALYTICS_ROLES = ["super_admin", "company_admin", "college_admin",
   "principal", "dean", "hod", "tpo", "faculty", "trainer"];
 const CONTENT_AUTHOR_ROLES = ["super_admin", "company_admin", "college_admin", "trainer", "faculty", "hod"];
 const STUDENT = ["student"];
+const ACADEMIC_STAFF = ["super_admin", "company_admin", "college_admin", "principal", "dean", "hod", "faculty", "trainer"];
+const INNOVATION_STAFF = ["super_admin", "company_admin", "college_admin", "principal", "dean", "hod", "faculty", "tpo"];
 const RESEARCH_GUIDES = ["super_admin", "company_admin", "college_admin", "principal", "dean", "hod", "faculty", "trainer", "tpo"];
 const ACCREDITATION_ROLES = ["super_admin", "company_admin", "college_admin", "principal", "dean"];
 const LEAGUE_STAFF = ["super_admin", "company_admin", "college_admin", "trainer", "faculty", "hod", "tpo", "principal", "dean"];
+const OFFER_STAFF = ["super_admin", "company_admin", "college_admin", "tpo", "principal", "dean", "hod"];
 const PLACEMENT_STAFF = ["super_admin", "company_admin", "college_admin", "tpo", "trainer", "faculty", "hod"];
 
 // Two standalone apps on one platform. Each product owns its own nav; they never
@@ -89,6 +95,8 @@ export const PRODUCTS = {
       { to: "/lms/league", icon: Medal, label: "Inter-college League", roles: STUDENT },
       { to: "/lms/drill", icon: Gauge, label: "Adaptive Drill", roles: STUDENT },
       { to: "/lms/aptitude", icon: Calculator, label: "Aptitude Ladder", roles: STUDENT },
+      { to: "/lms/academics", icon: GraduationCap, label: "Academics", roles: STUDENT },
+      { to: "/lms/aptitude-practice", icon: Timer, label: "Aptitude Practice", roles: STUDENT },
       { to: "/lms/worlds", icon: Boxes, label: "Practice Worlds", roles: STUDENT },
       { to: "/lms/skill-map", icon: Brain, label: "My Skill Map", roles: STUDENT },
       { to: "/lms/careers", icon: Compass, label: "Career Readiness", roles: STUDENT },
@@ -97,6 +105,8 @@ export const PRODUCTS = {
       { to: "/lms/interview-prep", icon: Mic, label: "Interview Prep", roles: STUDENT },
       { to: "/lms/company-prep", icon: Building, label: "Company Prep", roles: STUDENT },
       { to: "/lms/research", icon: Microscope, label: "Research Studio", roles: STUDENT },
+      { to: "/lms/innovation", icon: Lightbulb, label: "Patents & Startups", roles: STUDENT },
+      { to: "/lms/offers", icon: Briefcase, label: "Offers & Workplace", roles: STUDENT },
       { to: "/lms/keep-sharp", icon: Repeat, label: "Keep Sharp", roles: STUDENT },
       { to: "/lms/mesh", icon: Users, label: "Peer Mesh", roles: STUDENT },
       { to: "/lms/achievements", icon: Trophy, label: "Achievements", roles: STUDENT },
@@ -107,6 +117,7 @@ export const PRODUCTS = {
       // Workshops & events: every Learn role (students, college staff, admins).
       { to: "/wem", icon: CalendarDays, label: "Workshops & Events" },
       { to: "/wem/messages", icon: MessagesSquare, label: "Event Messages" },
+      { to: "/wem/ideas", icon: Lightbulb, label: "Project Idea Bank" },
     ],
     sections: [
       {
@@ -120,14 +131,18 @@ export const PRODUCTS = {
           { to: "/lms/placement", icon: Briefcase, label: "Placement Readiness", roles: ANALYTICS_ROLES },
           { to: "/lms/placement-prep", icon: Rocket, label: "Placement Prep", roles: PLACEMENT_STAFF },
           { to: "/lms/research-cell", icon: Microscope, label: "Student Research", roles: RESEARCH_GUIDES },
+          { to: "/lms/innovation", icon: Lightbulb, label: "Patents & Startups", roles: INNOVATION_STAFF },
+          { to: "/lms/academics", icon: GraduationCap, label: "Academics & Classes", roles: ACADEMIC_STAFF },
           { to: "/lms/league", icon: Medal, label: "Inter-college League", roles: LEAGUE_STAFF },
           { to: "/lms/accreditation", icon: FileCheck2, label: "NAAC & NBA Evidence", roles: ACCREDITATION_ROLES },
+          { to: "/lms/offers", icon: Briefcase, label: "Offers & Placements", roles: OFFER_STAFF },
           { to: "/lms/aptitude", icon: Calculator, label: "Aptitude Ladder", roles: ANALYTICS_ROLES },
+          { to: "/lms/aptitude-practice", icon: Timer, label: "Aptitude Practice", roles: ANALYTICS_ROLES },
           { to: "/lms/admin", icon: Building2, label: "Institution", roles: STAFF_ROLES },
           { to: "/lms/users", icon: Users, label: "User Management", roles: PLATFORM_ADMIN },
           { to: "/lms/roles", icon: ShieldCheck, label: "Roles & Permissions", roles: PLATFORM_ADMIN },
           { to: "/lms/audit", icon: ScrollText, label: "Audit Trail", roles: PLATFORM_ADMIN },
-          { to: "/lms/access-codes", icon: KeyRound, label: "Access IDs", roles: STAFF_ROLES },
+          { to: "/lms/access-codes", icon: KeyRound, label: "Access IDs", roles: ACCESS_ROLES },
           { to: "/lms/course-builder", icon: Library, label: "Course Builder", roles: CONTENT_AUTHOR_ROLES },
           { to: "/lms/assignment-studio", icon: ClipboardCheck, label: "Assignments", roles: CONTENT_AUTHOR_ROLES },
           { to: "/lms/contest-studio", icon: Swords, label: "Contest Studio", roles: CONTENT_AUTHOR_ROLES },

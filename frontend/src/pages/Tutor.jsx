@@ -13,6 +13,7 @@ export default function Tutor() {
   const [sessionId, setSessionId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState(null);
+  const [lang, setLang] = useState(() => localStorage.getItem("tutor.lang") || "en");
   const endRef = useRef(null);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
@@ -24,7 +25,7 @@ export default function Tutor() {
     setInput("");
     setBusy(true);
     try {
-      const res = await api.tutorChat(msg, sessionId, "");
+      const res = await api.tutorChat(msg, sessionId, "", lang);
       setSessionId(res.session_id);
       setMode(res.mode);
       setMessages((m) => [...m, { role: "assistant", content: res.reply }]);
@@ -57,7 +58,18 @@ export default function Tutor() {
       <PageHeader
         title="AI Tutor"
         subtitle="Grounded guidance for your placement journey"
-        right={mode && <Badge tone={mode === "live" ? "teal" : "amber"}>{mode === "live" ? "live AI" : mode}</Badge>}
+        right={
+          <div className="flex items-center gap-2">
+            <select
+              value={lang} aria-label="Answer language"
+              onChange={(e) => { setLang(e.target.value); localStorage.setItem("tutor.lang", e.target.value); }}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm"
+            >
+              <option value="en">English</option><option value="te">తెలుగు (Telugu)</option><option value="hi">हिन्दी (Hindi)</option>
+            </select>
+            {mode && <Badge tone={mode === "live" ? "teal" : "amber"}>{mode === "live" ? "live AI" : mode}</Badge>}
+          </div>
+        }
       />
       <Card className="flex flex-col h-[calc(100vh-220px)] min-h-[420px] overflow-hidden">
         <div className="flex-1 overflow-y-auto p-5 space-y-4">

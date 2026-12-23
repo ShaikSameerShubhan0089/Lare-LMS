@@ -124,6 +124,7 @@ class Enrollment(_Stamped, Base):
     event_id: Mapped[str] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
     student_id: Mapped[str] = mapped_column(ForeignKey("students.id"), index=True)
     status: Mapped[str] = mapped_column(String(16), default="invited")  # invited|claimed|active|removed
+    batch: Mapped[str | None] = mapped_column(String(64))
     name_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
     consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -180,6 +181,8 @@ class EventSession(_Stamped, Base):
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     trainer_id: Mapped[str | None] = mapped_column(String(64))
+    room: Mapped[str | None] = mapped_column(String(128))
+    batch: Mapped[str | None] = mapped_column(String(64))   # None = every batch
     status: Mapped[str] = mapped_column(String(16), default="planned")  # planned|open|closed|cancelled
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     secret: Mapped[str] = mapped_column(String(64), default=lambda: new_id().replace("-", ""))
@@ -226,6 +229,7 @@ class Team(_Stamped, Base):
     leader_student_id: Mapped[str | None] = mapped_column(String(36))
     status: Mapped[str] = mapped_column(String(16), default="forming")  # forming|locked|dissolved
     mentor_user_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    industry_mentor_id: Mapped[str | None] = mapped_column(String(64), index=True)   # LARE industry mentor
     join_code: Mapped[str] = mapped_column(String(12), unique=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -665,3 +669,149 @@ class ProjectReportComment(_Stamped, Base):
     staff: Mapped[bool] = mapped_column(Boolean, default=False)
     resolved: Mapped[bool] = mapped_column(Boolean, default=False)
     resolved_by: Mapped[str | None] = mapped_column(String(64))
+
+
+# ---------------------------------------------------------------- offline programs
+class SessionMaterial(_Stamped, Base):
+    """A link a trainer shares with a session (slides, notes, practice set)."""
+    __tablename__ = "session_materials"
+    session_id: Mapped[str] = mapped_column(ForeignKey("sessions.id", ondelete="CASCADE"), index=True)
+    event_id: Mapped[str] = mapped_column(String(36), index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    url: Mapped[str] = mapped_column(String(1000))
+    added_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class SessionPoll(_Stamped, Base):
+    __tablename__ = "session_polls"
+    session_id: Mapped[str] = mapped_column(ForeignKey("sessions.id", ondelete="CASCADE"), index=True)
+    event_id: Mapped[str] = mapped_column(String(36), index=True)
+    question: Mapped[str] = mapped_column(String(500))
+    options: Mapped[list] = mapped_column(JSON, default=list)
+    correct: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(8), default="open")  # open|closed
+    created_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class PollVote(_Stamped, Base):
+    __tablename__ = "poll_votes"
+    __table_args__ = (UniqueConstraint("poll_id", "student_id", name="uq_poll_vote"),)
+    poll_id: Mapped[str] = mapped_column(ForeignKey("session_polls.id", ondelete="CASCADE"), index=True)
+    student_id: Mapped[str] = mapped_column(String(36))
+    option: Mapped[int] = mapped_column(Integer)
+
+
+class SessionFeedback(_Stamped, Base):
+    """A student's rating of one session and its trainer (1-5), given once."""
+    __tablename__ = "session_feedback"
+    __table_args__ = (UniqueConstraint("session_id", "student_id", name="uq_session_feedback"),)
+    session_id: Mapped[str] = mapped_column(ForeignKey("sessions.id", ondelete="CASCADE"), index=True)
+    event_id: Mapped[str] = mapped_column(String(36), index=True)
+    student_id: Mapped[str] = mapped_column(String(36))
+    trainer_id: Mapped[str | None] = mapped_column(String(64))
+    session_rating: Mapped[int] = mapped_column(Integer)
+    trainer_rating: Mapped[int] = mapped_column(Integer)
+    comment: Mapped[str | None] = mapped_column(Text)
+
+
+# ---------------------------------------------------------------- project track
+class ProjectIdea(_Stamped, Base):
+    """A problem statement in the idea bank (industry, government, social)."""
+    __tablename__ = "project_ideas"
+    title: Mapped[str] = mapped_column(String(255))
+    problem: Mapped[str] = mapped_column(Text)
+    domain: Mapped[str] = mapped_column(String(64), index=True)
+    difficulty: Mapped[str] = mapped_column(String(12), default="medium")   # easy|medium|hard
+    source: Mapped[str] = mapped_column(String(16), default="industry")    # industry|government|social|lare
+    source_name: Mapped[str | None] = mapped_column(String(255))
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    college_id: Mapped[str | None] = mapped_column(String(64), index=True)  # None = every college
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    adopted: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ReviewMilestone(_Stamped, Base):
+    """A project review (zeroth, first, second, final) with its rubric."""
+    __tablename__ = "review_milestones"
+    event_id: Mapped[str] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(128))
+    seq: Mapped[int] = mapped_column(Integer, default=0)
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    weight: Mapped[float] = mapped_column(Float, default=25.0)
+    rubric: Mapped[list] = mapped_column(JSON, default=list)   # [{key, name, max}]
+    published: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ReviewMark(_Stamped, Base):
+    __tablename__ = "review_marks"
+    __table_args__ = (UniqueConstraint("milestone_id", "team_id", "marker_id", name="uq_review_mark"),)
+    milestone_id: Mapped[str] = mapped_column(ForeignKey("review_milestones.id", ondelete="CASCADE"), index=True)
+    event_id: Mapped[str] = mapped_column(String(36), index=True)
+    team_id: Mapped[str] = mapped_column(String(36), index=True)
+    marker_id: Mapped[str] = mapped_column(String(64))
+    marker_role: Mapped[str] = mapped_column(String(8))   # guide|panel
+    scores: Mapped[dict] = mapped_column(JSON, default=dict)
+    total: Mapped[float] = mapped_column(Float, default=0.0)
+    remarks: Mapped[str | None] = mapped_column(Text)
+
+
+class DeployCheck(_Stamped, Base):
+    __tablename__ = "deploy_checks"
+    team_id: Mapped[str] = mapped_column(String(36), index=True)
+    event_id: Mapped[str] = mapped_column(String(36), index=True)
+    url: Mapped[str] = mapped_column(String(512))
+    ok: Mapped[bool] = mapped_column(Boolean, default=False)
+    status_code: Mapped[int | None] = mapped_column(Integer)
+    response_ms: Mapped[int | None] = mapped_column(Integer)
+    https: Mapped[bool] = mapped_column(Boolean, default=False)
+    page_title: Mapped[str | None] = mapped_column(String(255))
+    error: Mapped[str | None] = mapped_column(String(255))
+    checked_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class CodeReview(_Stamped, Base):
+    __tablename__ = "code_reviews"
+    team_id: Mapped[str] = mapped_column(String(36), index=True)
+    event_id: Mapped[str] = mapped_column(String(36), index=True)
+    source: Mapped[str] = mapped_column(String(255))   # "PR #12" or a file name
+    findings: Mapped[list] = mapped_column(JSON, default=list)
+    summary: Mapped[str | None] = mapped_column(Text)
+    by_ai: Mapped[bool] = mapped_column(Boolean, default=False)
+    requested_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class ShowcaseEntry(_Stamped, Base):
+    """A finished project in the public gallery."""
+    __tablename__ = "showcase_entries"
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), unique=True)
+    event_id: Mapped[str] = mapped_column(String(36), index=True)
+    college_id: Mapped[str] = mapped_column(String(64), index=True)
+    college_name: Mapped[str | None] = mapped_column(String(255))
+    title: Mapped[str] = mapped_column(String(255))
+    summary: Mapped[str] = mapped_column(Text)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    demo_url: Mapped[str | None] = mapped_column(String(512))
+    repo_url: Mapped[str | None] = mapped_column(String(512))
+    video_url: Mapped[str | None] = mapped_column(String(512))
+    show_names: Mapped[bool] = mapped_column(Boolean, default=False)
+    members: Mapped[list] = mapped_column(JSON, default=list)   # names, only when show_names
+    member_user_ids: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(12), default="pending")   # pending|published|hidden
+    submitted_by: Mapped[str | None] = mapped_column(String(64))
+    published_by: Mapped[str | None] = mapped_column(String(64))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TeamDiagram(_Stamped, Base):
+    """A UML or ER diagram drawn in the platform (Mermaid source plus a PNG for
+    documents). Insert it into a report with a line: [diagram: Title]."""
+    __tablename__ = "team_diagrams"
+    __table_args__ = (UniqueConstraint("team_id", "title", name="uq_team_diagram_title"),)
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), index=True)
+    event_id: Mapped[str] = mapped_column(String(36), index=True)
+    kind: Mapped[str] = mapped_column(String(16))   # usecase|class|sequence|er|flow
+    title: Mapped[str] = mapped_column(String(128))
+    source: Mapped[str] = mapped_column(Text)
+    png: Mapped[bytes | None] = mapped_column(LargeBinary)
+    updated_by: Mapped[str | None] = mapped_column(String(64))

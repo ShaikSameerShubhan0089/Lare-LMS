@@ -114,7 +114,7 @@ class RubricIn(BaseModel):
 
 class RoleIn(BaseModel):
     user_id: str = Field(min_length=1, max_length=64)
-    role: Literal["admin", "hod", "event_coordinator", "trainer", "mentor", "judge"]
+    role: Literal["admin", "hod", "event_coordinator", "trainer", "mentor", "judge", "industry_mentor"]
     display_name: str | None = Field(default=None, max_length=255)
     email: str | None = Field(default=None, max_length=255)
 
@@ -489,3 +489,116 @@ class ReportCommentIn(BaseModel):
 
 class ReportGuideIn(BaseModel):
     section_key: str = Field(min_length=1, max_length=48)
+
+
+# ---------------------------------------------------------------- offline programs
+class SessionPlanIn(BaseModel):
+    room: str | None = Field(default=None, max_length=128)
+    batch: str | None = Field(default=None, max_length=64)
+    trainer_id: str | None = Field(default=None, max_length=64)
+
+
+class BatchesIn(BaseModel):
+    names: list[str] = Field(default_factory=list, max_length=20)
+    split: bool = False
+    assign: dict[str, str | None] | None = None
+
+
+class PublishIn(BaseModel):
+    published: bool
+
+
+class MaterialIn(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    url: str = Field(min_length=8, max_length=1000)
+
+
+class PollIn(BaseModel):
+    question: str = Field(min_length=3, max_length=500)
+    options: list[str] = Field(min_length=2, max_length=6)
+    correct: int | None = None
+
+
+class PollStatusIn(BaseModel):
+    status: Literal["open", "closed"]
+
+
+class VoteIn(BaseModel):
+    option: int = Field(ge=0, le=5)
+
+
+class FeedbackIn(BaseModel):
+    session_rating: int = Field(ge=1, le=5)
+    trainer_rating: int = Field(ge=1, le=5)
+    comment: str | None = Field(default=None, max_length=2000)
+
+
+# ---------------------------------------------------------------- project track
+class IdeaIn(BaseModel):
+    title: str | None = Field(default=None, min_length=4, max_length=255)
+    problem: str | None = Field(default=None, min_length=20, max_length=5000)
+    domain: str | None = Field(default=None, min_length=2, max_length=64)
+    difficulty: Literal["easy", "medium", "hard"] | None = None
+    source: Literal["industry", "government", "social", "lare"] | None = None
+    source_name: str | None = Field(default=None, max_length=255)
+    tags: list[str] | None = Field(default=None, max_length=8)
+    all_colleges: bool = False
+
+
+class RefineIn(BaseModel):
+    idea_id: str | None = None
+    text: str | None = Field(default=None, max_length=3000)
+    interests: str | None = Field(default=None, max_length=300)
+
+
+class AllocationIn(BaseModel):
+    guide_id: str | None = Field(default=None, max_length=64)
+    industry_mentor_id: str | None = Field(default=None, max_length=64)
+
+
+class RubricItemIn(BaseModel):
+    key: str | None = Field(default=None, max_length=24)
+    name: str = Field(min_length=1, max_length=80)
+    max: float = Field(gt=0, le=1000)
+
+
+class MilestoneIn(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=128)
+    weight: float | None = Field(default=None, ge=0, le=100)
+    scheduled_at: str | None = None
+    rubric: list[RubricItemIn] | None = Field(default=None, max_length=12)
+    published: bool | None = None
+
+
+class ReviewMarkIn(BaseModel):
+    scores: dict[str, float]
+    remarks: str | None = Field(default=None, max_length=2000)
+
+
+class DeployCheckIn(BaseModel):
+    url: str | None = Field(default=None, max_length=512)
+
+
+class CodeReviewIn(BaseModel):
+    pr_number: int | None = Field(default=None, ge=1, le=1_000_000)
+    code: str | None = Field(default=None, max_length=60_000)
+    filename: str | None = Field(default=None, max_length=120)
+
+
+class ShowcaseIn(BaseModel):
+    summary: str = Field(min_length=40, max_length=3000)
+    tags: list[str] = Field(default_factory=list, max_length=8)
+    demo_url: str | None = Field(default=None, max_length=512)
+    video_url: str | None = Field(default=None, max_length=512)
+    show_names: bool = False
+
+
+class ShowcaseDecisionIn(BaseModel):
+    status: Literal["published", "hidden", "pending"]
+
+
+class DiagramIn(BaseModel):
+    kind: str = Field(min_length=2, max_length=16)
+    title: str = Field(min_length=1, max_length=128)
+    source: str = Field(min_length=3, max_length=20_000)
+    png: str | None = Field(default=None, max_length=2_100_000)

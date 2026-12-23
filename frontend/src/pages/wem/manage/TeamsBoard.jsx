@@ -158,7 +158,7 @@ function TeamDetail({ t, ev }) {
       <Tabs tabs={[["workspace", "Workspace"], ["board", "Sprint board"], ["reports", "Documents"]]} value={sub} onChange={setSub} />
       {sub === "workspace" && <Workspace teamId={t.id} ev={ev} />}
       {sub === "board" && <SprintBoard teamId={t.id} eventId={ev.id} />}
-      {sub === "reports" && <ProjectDocs teamId={t.id} />}
+      {sub === "reports" && <ProjectDocs teamId={t.id} eventId={ev.id} />}
     </div>
   );
 }

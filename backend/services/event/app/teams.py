@@ -53,10 +53,11 @@ def team_out(s: Session, t: Team, c: Ctx | None = None, detail: bool = True) -> 
 def list_teams(s: Session, c: Ctx) -> list[dict]:
     q = select(Team).where(Team.event_id == c.event.id, Team.deleted_at.is_(None))
     if not c.has("admin", "hod", "event_coordinator", "trainer"):
-        if "mentor" in c.roles or "judge" in c.roles:
+        if "mentor" in c.roles or "judge" in c.roles or "industry_mentor" in c.roles:
             from .models import JudgeAssignment
             judged = select(JudgeAssignment.team_id).where(JudgeAssignment.judge_user_id == c.user_id)
-            q = q.where((Team.mentor_user_id == c.user_id) | (Team.id.in_(judged)))
+            q = q.where((Team.mentor_user_id == c.user_id) | (Team.industry_mentor_id == c.user_id)
+                        | (Team.id.in_(judged)))
         elif c.student:
             mine = active_team_of(s, c.event.id, c.student.id)
             return [team_out(s, mine, c)] if mine else []

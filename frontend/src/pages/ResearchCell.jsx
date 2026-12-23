@@ -4,6 +4,7 @@ import { ExternalLink } from "lucide-react";
 import { Card, Badge, StatTile, Button } from "../components/ui/primitives.jsx";
 import { PageHeader, Loading, EmptyState } from "../components/ui/states.jsx";
 import { api } from "../lib/api.js";
+import { useAuth } from "../lib/auth.jsx";
 import PaperWorkspace, { StatusBadge, PUB_STATUS } from "../components/research/PaperWorkspace.jsx";
 import Venues from "../components/research/Venues.jsx";
 import { Tabs, Select, Table, useLoad, ErrorBox, fmtDate } from "./wem/kit.jsx";
@@ -70,19 +71,26 @@ function Output() {
 }
 
 const TABS = [["queue", "Review queue"], ["output", "Research output"], ["venues", "Journals & conferences"]];
+// Who may guide and review papers (mirrors research.GUIDES). The placement
+// officer can open the cell but only watches: no reviews, no venue edits.
+const GUIDES = ["super_admin", "company_admin", "college_admin", "principal", "dean", "hod", "faculty", "trainer"];
 
 export default function ResearchCell() {
+  const { user } = useAuth();
+  const guide = (user?.roles || []).some((r) => GUIDES.includes(r));
   const [sp, setSp] = useSearchParams();
   const paper = sp.get("paper");
   const tab = TABS.some(([k]) => k === sp.get("tab")) ? sp.get("tab") : "queue";
   if (paper) return <PaperWorkspace id={paper} onBack={() => setSp({ tab: "queue" })} />;
   return (
     <div>
-      <PageHeader eyebrow="Research cell" title="Student Research" subtitle="Guide student papers, recommend journals and conferences, and track publications." />
+      <PageHeader eyebrow="Research cell" title="Student Research" subtitle={guide
+        ? "Guide student papers, recommend journals and conferences, and track publications."
+        : "Follow student papers and publications. Reviews and venue lists are managed by faculty guides."} />
       <Tabs tabs={TABS} value={tab} onChange={(k) => setSp({ tab: k }, { replace: true })} />
       {tab === "queue" && <Queue onOpen={(id) => setSp({ paper: id })} />}
       {tab === "output" && <Output />}
-      {tab === "venues" && <Venues manage />}
+      {tab === "venues" && <Venues manage={guide} />}
     </div>
   );
 }

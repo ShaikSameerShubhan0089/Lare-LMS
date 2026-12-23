@@ -5,9 +5,10 @@
 // contents pages.
 import { useState } from "react";
 import {
-  ArrowLeft, Check, CheckCircle2, Download, FileText, History, Lightbulb, MessageSquare, Send, Sparkles, Undo2,
+  ArrowLeft, Check, CheckCircle2, Download, FileText, History, Lightbulb, MessageSquare, Send, ShieldCheck, Sparkles, Undo2,
 } from "lucide-react";
 import { wem } from "../../lib/api.js";
+import CheckResult from "../../components/CheckResult.jsx";
 import { Badge, Button, Card, Input } from "../../components/ui/primitives.jsx";
 import { Loading } from "../../components/ui/states.jsx";
 import { ErrorBox, Note, Section, Select, TextArea, fmtDate, useAction, useLoad } from "./kit.jsx";
@@ -27,10 +28,10 @@ function StatusBadge({ s }) {
 
 const words = (t) => (t || "").trim().split(/\s+/).filter(Boolean).length;
 
-export default function ProjectDocs({ teamId }) {
+export default function ProjectDocs({ teamId, eventId }) {
   const [open, setOpen] = useState(null);
   const cat = useLoad(() => wem.get(`/teams/${teamId}/reports`), [teamId]);
-  if (open) return <DocEditor teamId={teamId} kind={open} onBack={() => { setOpen(null); cat.reload(true); }} />;
+  if (open) return <DocEditor teamId={teamId} eventId={eventId} kind={open} onBack={() => { setOpen(null); cat.reload(true); }} />;
   if (cat.loading && !cat.data) return <Loading />;
   if (cat.err) return <ErrorBox err={cat.err} />;
   return (
@@ -66,12 +67,13 @@ export default function ProjectDocs({ teamId }) {
   );
 }
 
-function DocEditor({ teamId, kind, onBack }) {
+function DocEditor({ teamId, eventId, kind, onBack }) {
   const doc = useLoad(() => wem.get(`/teams/${teamId}/reports/${kind}`), [teamId, kind]);
   const [draft, setDraft] = useState({}); // key -> body edited and not saved
   const [title, setTitle] = useState(null);
   const [view, setView] = useState(null); // version number being viewed
   const { busy, msg, setMsg, run } = useAction();
+  const [check, setCheck] = useState(null);
 
   if (doc.loading && !doc.data) return <Loading />;
   if (doc.err) return <ErrorBox err={doc.err} />;
@@ -110,6 +112,12 @@ function DocEditor({ teamId, kind, onBack }) {
             <StatusBadge s={d.status} />
             <Button size="sm" variant="secondary" disabled={busy || d.status === "not_started"} onClick={() => exportAs("docx")}><Download size={14} /> Word</Button>
             <Button size="sm" variant="secondary" disabled={busy || d.status === "not_started"} onClick={() => exportAs("pdf")}><Download size={14} /> PDF</Button>
+            {eventId && (
+              <Button size="sm" variant="secondary" disabled={busy || d.status === "not_started"}
+                onClick={async () => { const r = await run(() => wem.get(`/events/${eventId}/teams/${teamId}/reports/${kind}/check`)); if (r) setCheck(r); }}>
+                <ShieldCheck size={14} /> Originality check
+              </Button>
+            )}
           </div>
         </div>
         {d.guide_note && (d.status === "changes_requested" || d.status === "approved") && (
@@ -119,6 +127,7 @@ function DocEditor({ teamId, kind, onBack }) {
         )}
         {d.status === "submitted" && !d.can_review && <p className="mt-3 text-sm text-slate-500">Submitted {fmtDate(d.submitted_at)}. Your guide will review it.</p>}
         <Note msg={msg} />
+        {check && <CheckResult r={check} onClose={() => setCheck(null)} />}
         {d.can_write && (
           <div className="mt-3 flex flex-wrap gap-2">
             <Button disabled={busy || !dirty} onClick={save}>{dirty ? "Save changes" : "Saved"}</Button>
@@ -326,3 +335,4 @@ function VersionView({ base, n, current, onClose }) {
     </Card>
   );
 }
+

@@ -37,7 +37,7 @@ def chat():
     data = _parse(ChatIn, request.get_json(silent=True))
     with _db().session() as s:
         return created(_svc().chat(s, ident.user_id, data.session_id,
-                                   data.message, data.context))
+                                   data.message, data.context, data.language))
 
 
 @bp.get("/ai/v1/tutor/sessions")

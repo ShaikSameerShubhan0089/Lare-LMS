@@ -12,6 +12,8 @@ import {
 import Workspace from "./Workspace.jsx";
 import SprintBoard from "./SprintBoard.jsx";
 import ProjectDocs from "./ProjectDocs.jsx";
+import Schedule from "./Schedule.jsx";
+import ProjectTrack from "./ProjectTrack.jsx";
 
 export default function EventHub() {
   const { id } = useParams();
@@ -43,7 +45,7 @@ export default function EventHub() {
   }
   const teamId = me.data?.team_id;
   const tabs = [
-    ["overview", "Overview"], ["team", "Team"], ["workspace", "Project & workspace"], ["board", "Sprint board"], ["reports", "Documents"], ["attendance", "Attendance"],
+    ["overview", "Overview"], ["team", "Team"], ["workspace", "Project & workspace"], ["board", "Sprint board"], ["reports", "Documents"], ["track", "Reviews & showcase"], ["schedule", "Schedule"], ["attendance", "Attendance"],
     ...(e.pre_assessment_id || e.post_assessment_id ? [["tests", "Pre/post tests"]] : []),
     ["quiz", "Quiz"], ["results", "Results"], ["certificate", "Certificate"],
   ];
@@ -65,7 +67,9 @@ export default function EventHub() {
       {tab === "team" && <TeamTab ev={e} teamId={teamId} onChange={me.reload} />}
       {tab === "workspace" && (teamId ? <Workspace eventId={id} teamId={teamId} ev={e} /> : <Card className="p-6 text-slate-600">Join or create a team first.</Card>)}
       {tab === "board" && (teamId ? <SprintBoard eventId={id} teamId={teamId} /> : <Card className="p-6 text-slate-600">Join or create a team first.</Card>)}
-      {tab === "reports" && (teamId ? <ProjectDocs teamId={teamId} /> : <Card className="p-6 text-slate-600">Join or create a team first.</Card>)}
+      {tab === "reports" && (teamId ? <ProjectDocs teamId={teamId} eventId={id} /> : <Card className="p-6 text-slate-600">Join or create a team first.</Card>)}
+      {tab === "track" && (teamId ? <ProjectTrack ev={e} teamId={teamId} /> : <Card className="p-6 text-slate-600">Join or create a team first.</Card>)}
+      {tab === "schedule" && <Schedule ev={e} />}
       {tab === "attendance" && <AttendanceTab ev={e} />}
       {tab === "tests" && <TestsTab ev={e} />}
       {tab === "quiz" && <QuizTab ev={e} />}

@@ -757,3 +757,129 @@ def league_attach(lid):
 def league_detach(lid, cid):
     with _db().session() as s:
         return ok(_lg.detach(s, lid, cid))
+
+
+# ---------------------------------------------------------------- aptitude practice
+from . import aptitude_extra as _ax  # noqa: E402
+from .schemas import AptSubmitIn, SpeedStartIn, TopicVideoIn, WritingIn  # noqa: E402
+
+AX = "/lms/v1/aptitude/practice"
+_AX_VIEW = ("student", *_apt.STAFF)
+
+
+@bp.get(AX)
+@require_roles(*_AX_VIEW)
+def ax_catalog():
+    return ok(_ax.catalog())
+
+
+@bp.get(AX + "/topics/<key>")
+@require_roles(*_AX_VIEW)
+def ax_concept(key):
+    with _db().session() as s:
+        return ok(_ax.concept(s, current_identity(), key))
+
+
+@bp.post(AX + "/topics/<key>/videos")
+@require_roles(*_apt.STAFF)
+def ax_add_video(key):
+    data = _parse(TopicVideoIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_ax.add_video(s, current_identity(), key, data))
+
+
+@bp.delete(AX + "/videos/<vid>")
+@require_roles(*_apt.STAFF)
+def ax_delete_video(vid):
+    with _db().session() as s:
+        _ax.delete_video(s, current_identity(), vid)
+        return ok({"deleted": True})
+
+
+@bp.post(AX + "/speed")
+@require_roles("student")
+def ax_speed():
+    data = _parse(SpeedStartIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_ax.start_speed(s, _svc(), current_identity(), data.topic, data.count, data.difficulty))
+
+
+@bp.post(AX + "/mocks/<pattern>")
+@require_roles("student")
+def ax_mock(pattern):
+    with _db().session() as s:
+        return created(_ax.start_mock(s, _svc(), current_identity(), pattern))
+
+
+@bp.post(AX + "/weekly")
+@require_roles("student")
+def ax_weekly():
+    with _db().session() as s:
+        return created(_ax.start_weekly(s, _svc(), current_identity()))
+
+
+@bp.post(AX + "/errors/retry")
+@require_roles("student")
+def ax_errors_retry():
+    topic = (request.get_json(silent=True) or {}).get("topic")
+    with _db().session() as s:
+        return created(_ax.start_errors(s, current_identity(), topic if isinstance(topic, str) else None))
+
+
+@bp.get(AX + "/errors")
+@require_roles("student")
+def ax_errors():
+    with _db().session() as s:
+        return ok(_ax.error_log(s, current_identity()))
+
+
+@bp.get(AX + "/tests/<tid>")
+@require_roles("student")
+def ax_get_test(tid):
+    with _db().session() as s:
+        return ok(_ax.get_test(s, current_identity(), tid))
+
+
+@bp.post(AX + "/tests/<tid>/submit")
+@require_roles("student")
+def ax_submit(tid):
+    data = _parse(AptSubmitIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return ok(_ax.submit(s, current_identity(), tid, data.answers))
+
+
+@bp.get(AX + "/history")
+@require_roles("student")
+def ax_history():
+    with _db().session() as s:
+        return ok(_ax.history(s, current_identity(), request.args.get("kind") or None))
+
+
+@bp.get(AX + "/leaderboard")
+@require_roles(*_AX_VIEW)
+def ax_leaderboard():
+    scope = "college" if request.args.get("scope") == "college" else "national"
+    with _db().session() as s:
+        return ok(_ax.leaderboard(s, current_identity(), request.args.get("week") or None, scope))
+
+
+@bp.get(AX + "/companies")
+@require_roles("student")
+def ax_companies():
+    with _db().session() as s:
+        return ok(_ax.company_readiness(s, current_identity()))
+
+
+@bp.post(AX + "/writing")
+@require_roles("student")
+def ax_writing():
+    data = _parse(WritingIn, request.get_json(silent=True))
+    with _db().session() as s:
+        return created(_ax.grade_writing(s, current_identity(), data.task, data.text))
+
+
+@bp.get(AX + "/writing")
+@require_roles("student")
+def ax_writing_history():
+    with _db().session() as s:
+        return ok(_ax.writing_history(s, current_identity()))

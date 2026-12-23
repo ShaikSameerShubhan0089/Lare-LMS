@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft, Save, Send, FileDown, Sparkles, MessageSquare, Check, Trash2, Plus, ArrowUp, ArrowDown, UserPlus,
-  History, BookMarked, RotateCcw, CheckCircle2, AlertTriangle, ExternalLink,
+  History, BookMarked, RotateCcw, CheckCircle2, AlertTriangle, ExternalLink, ShieldCheck,
 } from "lucide-react";
+import CheckResult from "../CheckResult.jsx";
 import { Card, Button, Badge, Field, Input } from "../ui/primitives.jsx";
 import { Loading } from "../ui/states.jsx";
 import { api, downloadFile } from "../../lib/api.js";
@@ -178,6 +179,7 @@ export default function PaperWorkspace({ id, onBack }) {
   const [comment, setComment] = useState("");
   const [pick, setPick] = useState(false);
   const [roll, setRoll] = useState("");
+  const [orig, setOrig] = useState(null);
   const [note, setNote] = useState("");
   const [ver, setVer] = useState(null);
   const { busy, msg, setMsg, run } = useAction();
@@ -314,9 +316,11 @@ export default function PaperWorkspace({ id, onBack }) {
           {edit && <Button variant="secondary" disabled={busy || !dirty} onClick={() => save(false)}><Save size={15} /> {dirty ? "Save" : "Saved"}</Button>}
           <Button variant="ghost" onClick={() => downloadFile(`/lms/v1/research/papers/${p.id}/export?format=docx`, fileName("docx")).catch((e) => setMsg({ ok: false, text: e.message }))}><FileDown size={15} /> Word</Button>
           <Button variant="ghost" onClick={() => downloadFile(`/lms/v1/research/papers/${p.id}/export?format=tex`, fileName("tex")).catch((e) => setMsg({ ok: false, text: e.message }))}><FileDown size={15} /> LaTeX</Button>
+          <Button variant="ghost" disabled={busy} onClick={async () => { const r = await run(() => api.paperOriginality(p.id)); if (r) setOrig(r); }}><ShieldCheck size={15} /> Originality</Button>
         </div>
       </div>
       <Note msg={msg} />
+      {orig && <CheckResult r={orig} onClose={() => setOrig(null)} />}
       <div className="mt-3 grid gap-5 xl:grid-cols-[1fr_340px]">
         <div className="min-w-0 space-y-4">
           <Card className="p-5">
@@ -398,6 +402,7 @@ export default function PaperWorkspace({ id, onBack }) {
             {!staff && p.status === "approved" && (
               <Button size="sm" variant="ghost" className="mt-2" disabled={busy} onClick={() => window.confirm("Reopen for editing? It will need approval again.") && run(() => api.reopenPaper(p.id)).then((r) => r && setData(r))}><RotateCcw size={14} /> Reopen for changes</Button>
             )}
+            {staff && !p.can_review && <p className="mt-2 text-sm text-slate-500">View only. Faculty guides of this college review and approve papers.</p>}
             {staff && p.can_review && (
               <div className="mt-3 space-y-2">
                 {p.guide_id !== user?.id && <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(() => api.guidePaper(p.id, me)).then((r) => r && setData(r))}>{p.guide_id ? "Take over as guide" : "Guide this paper"}</Button>}
