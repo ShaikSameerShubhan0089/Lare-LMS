@@ -33,6 +33,13 @@ def dossier_pdf(eid):
     return file_response(data, name, "application/pdf")
 
 
+@bp.get(P + "/events/<eid>/dossier.docx")
+def dossier_docx(eid):
+    with session() as s:
+        data, name = dossier.build_docx(s, ctx(s, eid))
+    return file_response(data, name, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
 @bp.post(P + "/events/<eid>/dossier/verify")
 def verify_dossier(eid):
     data = parse(VerifyIn)

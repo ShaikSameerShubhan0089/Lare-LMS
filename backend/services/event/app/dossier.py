@@ -30,7 +30,7 @@ from .models import (
     Attendance, Certificate, Enrollment, EventDossier, EventPhoto, EventRole, EventSession, SessionFeedback,
     SessionMaterial, Student,
 )
-from .pdfgen import A4, Pdf, wrap
+
 
 # Who prepares the file: the activity's coordinators, the HOD and the cell
 # chairperson; trainers write the day-wise report. The Principal / Dean
@@ -201,11 +201,31 @@ def _an(word: str) -> str:
     return "an" if word[:1].lower() in "aeiou" else "a"
 
 
+def _dept(ev, data: dict) -> str:
+    return (data.get("department") or ", ".join(ev.branches or [])).strip()
+
+
+def _organiser(ev, data: dict) -> str:
+    """'the Department of CSE', the cell that created it, or the college."""
+    dept = _dept(ev, data)
+    if dept:
+        return f"the Department of {dept}"
+    who = (ev.created_as or "").strip()
+    if who and not who.lower().startswith(("principal", "dean", "college admin", "lare")):
+        return who if who.lower().startswith("the ") else f"the {who}"
+    return ev.college_name or "the college"
+
+
+def _cap(t: str) -> str:
+    return t[:1].upper() + t[1:]
+
+
 def _letter_draft(variant: str, c: Ctx, rec: dict, data: dict, t: dict) -> dict:
     ev = c.event
     n = len(rec["days"])
     noun = t["noun"]
-    dept = data.get("department") or ", ".join(ev.branches or []) or "the department"
+    dept = _dept(ev, data)
+    org = _organiser(ev, data)
     venue = ev.venue or "the college"
     college = ev.college_name or "the college"
     coord = _coordinator(rec, data)
@@ -221,25 +241,25 @@ def _letter_draft(variant: str, c: Ctx, rec: dict, data: dict, t: dict) -> dict:
     if variant == "permission":
         if t["type"] == "industrial_visit":
             subject = f"Request for permission to take students on an industrial visit to {company}"
-            body = (f"Respected Sir / Madam,\n\nThe Department of {dept} proposes to take {count} students on an "
+            body = (f"Respected Sir / Madam,\n\n{_cap(org)} proposes to take {count} students on an "
                     f"industrial visit to {company}{', ' + visit['location'] if visit.get('location') else ''} {span}, "
                     "accompanied by faculty members. The visit will help the students see the practices of the industry "
                     "related to their course.\n\nWe kindly request your permission for the visit and for the "
                     "transport.\n\nThanking you,")
         else:
             subject = f"Request for permission to conduct {_an(length or noun)} {length}{noun} on \"{ev.name}\""
-            body = (f"Respected Sir / Madam,\n\nThe Department of {dept} proposes to conduct {_an(length or noun)} {length}"
+            body = (f"Respected Sir / Madam,\n\n{_cap(org)} proposes to conduct {_an(length or noun)} {length}"
                     f"{noun} on \"{ev.name}\" {span} at {venue}"
                     + (f", with {', '.join(rec['trainers'])} as resource person(s)" if rec["trainers"] else "") + ". "
                     + (f"{ev.description.strip()} " if ev.description else "")
                     + f"\n\nWe kindly request your permission to conduct the programme and to use {venue} for it."
                     "\n\nThanking you,")
-        return {**base, "to": f"The Principal,\n{college}", "through": f"The Head of the Department, {dept}",
+        return {**base, "to": f"The Principal,\n{college}", "through": f"The Head of the Department, {dept}" if dept else "",
                 "subject": subject, "body": body, "approved_by": "Principal"}
     if variant == "request":
         return {**base, "to": f"The HR Manager / Plant Head,\n{company}" + (f"\n{visit['location']}" if visit.get("location") else ""),
                 "subject": "Request for permission for an industrial visit",
-                "body": (f"Dear Sir / Madam,\n\nWe, the Department of {dept}, {college}, wish to bring {count} students "
+                "body": (f"Dear Sir / Madam,\n\nWe, {org}, {college}, wish to bring {count} students "
                          f"with faculty members to visit {company} {span}. The visit will give our students first-hand "
                          "exposure to industrial practice. We assure you that the students will follow every rule and "
                          "safety instruction of your organisation.\n\nWe request you to kindly permit the visit and let "
@@ -248,7 +268,7 @@ def _letter_draft(variant: str, c: Ctx, rec: dict, data: dict, t: dict) -> dict:
         to = "\n".join(x for x in [rp.get("name"), ", ".join(x for x in [rp.get("designation"), rp.get("organisation")] if x)] if x)
         return {**base, "to": to or "The resource person",
                 "subject": f"Invitation to address our students on \"{ev.name}\"",
-                "body": (f"Respected Sir / Madam,\n\nThe Department of {dept}, {college}, is organising {_an(noun)} {noun} "
+                "body": (f"Respected Sir / Madam,\n\n{_cap(org)}, {college}, is organising {_an(noun)} {noun} "
                          f"on \"{ev.name}\" {span} at {venue}. Considering your expertise, we are pleased to invite you "
                          "as the resource person for the programme.\n\nWe look forward to your kind acceptance."
                          "\n\nThanking you,")}
@@ -258,7 +278,7 @@ def _letter_draft(variant: str, c: Ctx, rec: dict, data: dict, t: dict) -> dict:
         else:
             to, what = who, f"for sharing your knowledge with our students at the {noun} on \"{ev.name}\" {span}"
         return {**base, "to": to, "subject": "Letter of thanks",
-                "body": (f"Respected Sir / Madam,\n\nOn behalf of the Department of {dept}, {college}, we thank you {what}. "
+                "body": (f"Respected Sir / Madam,\n\nOn behalf of {org}, {college}, we thank you {what}. "
                          "The students found it very useful and we look forward to your continued support."
                          "\n\nThanking you,")}
     return base
@@ -268,7 +288,8 @@ def _circular_draft(c: Ctx, rec: dict, data: dict, t: dict) -> dict:
     ev = c.event
     n = len(rec["days"])
     noun = t["noun"]
-    dept = data.get("department") or ", ".join(ev.branches or []) or "the department"
+    dept = _dept(ev, data)
+    who = f"the Department of {dept}" if dept else "the college"
     span = f"from {_fmt_day(ev.start_date)} to {_fmt_day(ev.end_date)}" if n > 1 else f"on {_fmt_day(ev.start_date)}"
     first = next((r for dd in rec["days"] for r in dd["sessions"]), None)
     timing = f", {first['time']}" if first and first["time"] else ""
@@ -290,7 +311,7 @@ def _circular_draft(c: Ctx, rec: dict, data: dict, t: dict) -> dict:
     title = "an industrial visit" if t["type"] == "industrial_visit" else f"{_an(length or noun)} {length}{noun} on \"{ev.name}\""
     subject = f"{length}{noun} on \"{ev.name}\"" if t["type"] != "industrial_visit" else f"Industrial visit: {ev.name}"
     return {"subject": subject[:1].upper() + subject[1:],
-            "body": (f"All the students of the Department of {dept} are hereby informed that {title} will be held "
+            "body": (f"All the students of {who} are hereby informed that {title} will be held "
                      f"{span}{timing}{where}.{extra}"),
             "issued_by": "Principal"}
 
@@ -309,6 +330,95 @@ def _prefill(kind: str | None, rec: dict) -> list[dict]:
     return []
 
 
+def _lines(v) -> list[str]:
+    if isinstance(v, list):
+        return [str(x).strip() for x in v if str(x).strip()]
+    return [x.strip(" -\u2022\t") for x in str(v or "").splitlines() if x.strip(" -\u2022\t")]
+
+
+def _narrative_draft(c: Ctx, rec: dict, data: dict, t: dict) -> dict:
+    """The event report, drafted from the event's records in plain words for staff to edit."""
+    ev = c.event
+    noun = t["noun"]
+    n = len(rec["days"]) or 1
+    org = _organiser(ev, data)
+    college = ev.college_name or "the college"
+    collab = (data.get("organised_by") or "").strip()
+    span = (f"from **{_fmt_day(ev.start_date)}** to **{_fmt_day(ev.end_date)}**" if n > 1 and ev.end_date != ev.start_date
+            else f"on **{_fmt_day(ev.start_date)}**")
+    length = f"{n}-day " if n > 1 else ""
+    stats = rec["stats"]
+    people = stats["enrolled"]
+    rp = data.get("resource") or {}
+    rp_name = rp.get("name") or (rec["trainers"][0] if rec["trainers"] else "")
+    rp_desc = ", ".join(x for x in (rp.get("designation"), rp.get("organisation")) if x)
+    coord = _coordinator(rec, data)
+    desig = data.get("coordinator_designation") or "Programme coordinator"
+    venue = f" at {ev.venue}" if ev.venue else ""
+    who = f"{people} students" if people else "the students"
+    intro = (f"{_cap(org)}{', in collaboration with ' + collab if collab else ''}, {college}, organised "
+             f"{_an(length or noun)} {length}{noun} on **\"{ev.name}\"** {span}{venue}. The programme was attended by "
+             f"{who}" + (f" of **{', '.join(ev.branches)}**" if ev.branches else "") + ".")
+    if ev.description:
+        intro += "\n" + ev.description.strip()
+    objectives = _lines(data.get("objectives")) or [
+        f"To introduce the participants to **{ev.name}** and its importance in their field.",
+        "To give the participants practical knowledge from "
+        + (f"**{rp_name}**" if rp_name else "experts in the field") + ".",
+        "To encourage the participants to apply what they learn in their studies, projects and careers.",
+    ]
+    inaug = (data.get("inauguration") or {}).get("summary") or (
+        f"The {noun} began with an inaugural session in the presence of the Principal, the Head of the Department, "
+        "faculty members and the participants. The coordinator welcomed the gathering"
+        + (f" and introduced the resource person, **{rp_name}**" if rp_name else "") + ".")
+    resource = (f"The session was delivered by **{rp_name}**" + (f", **{rp_desc}**" if rp_desc else "") + "."
+                if rp_name else "")
+    day_notes = [d.get("summary") for d in (data.get("days") or {}).values() if isinstance(d, dict) and d.get("summary")]
+    talk = (data.get("talk") or {}).get("summary") or (data.get("fest") or {}).get("summary") \
+        or (data.get("matches") or {}).get("summary") or (data.get("visit") or {}).get("summary")
+    topics = [r["name"] for dd in rec["days"] for r in dd["sessions"] if r["name"]]
+    highlights = talk or " ".join(day_notes) or (
+        f"The {noun} covered " + ", ".join(topics[:8]) + "." if topics else "")
+    interaction = ("The participants took part in the question-and-answer session and clarified their doubts with "
+                   + (f"**{rp_name}**" if rp_name else "the resource person") + ".")
+    if stats["feedback"]:
+        interaction += (f" {stats['feedback']} feedback responses were received"
+                        + (f", with an average rating of **{stats['session_avg']} out of 5**" if stats["session_avg"] else "")
+                        + ".")
+    outcomes = _lines(data.get("outcomes")) or [
+        f"Understood the key ideas of **{ev.name}**.",
+        "Gained practical knowledge they can use in their studies and projects.",
+        "Became aware of the opportunities and careers related to the topic.",
+    ]
+    impact = ""
+    if stats["attendance_pct"] is not None:
+        impact = (f"The overall attendance was **{stats['attendance_pct']}%**, and {stats['met_minimum']} participants "
+                  f"attended at least {stats['minimum']:.0f}% of the sessions.")
+        if stats["certificates"]:
+            impact += f" {stats['certificates']} certificates were issued."
+    tests = stats.get("tests") or {}
+    if tests.get("configured") and tests.get("took_both"):
+        impact += (f" The average score rose from {tests.get('avg_pre')}% in the pre-test to {tests.get('avg_post')}% "
+                   "in the post-test.")
+    thanks = (f"The programme concluded with a vote of thanks by **{coord}**, {desig}, " if coord
+              else "The programme concluded with a vote of thanks, ") + (
+        "who thanked the Management, the Principal, " + ("the resource person, " if rp_name else "")
+        + "the faculty members and all the participants.")
+    conclusion = (f"The {noun} on **\"{ev.name}\"** was informative and useful to the participants. "
+                  f"{_cap(org)} will continue to organise such programmes for its students.")
+    # "Report on Expert Talk on “X”", or just "Report on “X”" when the name already says what it was.
+    title = (f"Report on \u201c{ev.name}\u201d" if noun.lower() in (ev.name or "").lower()
+             else f"Report on {_cap(noun)} on \u201c{ev.name}\u201d")
+    held = (f"Held from {_fmt_day(ev.start_date)} to {_fmt_day(ev.end_date)}" if n > 1 and ev.end_date != ev.start_date
+            else f"Held on {_fmt_day(ev.start_date)}")
+    return {"title": title, "organised_by_line": _cap(org) if not org.startswith("the Department") else org.replace("the ", "", 1),
+            "collaboration": f"in Collaboration with {collab}" if collab else "", "held": held,
+            "introduction": intro, "objectives": "\n".join(objectives), "inaugural": inaug, "resource_person": resource,
+            "highlights": highlights, "interaction": interaction, "links": "", "outcomes": "\n".join(outcomes),
+            "impact": impact, "vote_of_thanks": thanks, "conclusion": conclusion,
+            "gallery_caption": "Glimpses of the programme"}
+
+
 def _drafts(c: Ctx, rec: dict, data: dict, t: dict) -> dict:
     """Ready-to-edit wording built from the event's details, per part."""
     ev = c.event
@@ -318,7 +428,9 @@ def _drafts(c: Ctx, rec: dict, data: dict, t: dict) -> dict:
                                  {"role": "IQAC coordinator", "name": ""}, {"role": "Principal", "name": ""}]}
     for p in t["parts"]:
         k = p["key"]
-        if p["kind"] == "letter":
+        if p["kind"] == "narrative":
+            out[k] = _narrative_draft(c, rec, data, t)
+        elif p["kind"] == "letter":
             out[k] = _letter_draft(p["variant"], c, rec, data, t)
         elif p["kind"] == "circular":
             out[k] = _circular_draft(c, rec, data, t)
@@ -395,6 +507,9 @@ def _part_state(p: dict, file: dict, rec: dict, photos) -> tuple[bool, bool, str
     k, kind = p["key"], p["kind"]
     d = file.get(k) or {}
     pic = _has_photo(photos, k)
+    if kind == "narrative":
+        ok = bool((d.get("introduction") or "").strip() and (d.get("highlights") or "").strip()) and pic
+        return ok, True, "Check the report, write the session highlights and add photos for the gallery."
     if kind == "letter":
         typed = bool(d.get("approved_on") if p["variant"] == "permission" else d.get("date"))
         return pic or typed, pic or typed, ("Add the approval date, or upload the signed letter." if p["variant"] == "permission"
@@ -556,447 +671,230 @@ def save(s: Session, c: Ctx, data: dict) -> dict:
     return get(s, c)
 
 
-# ---------------------------------------------------------------- PDF
-NAVY = (0.09, 0.16, 0.36)
-GREY = (0.4, 0.42, 0.48)
-M = 48  # page margin
-
-
-class _Doc:
-    """Flowing A4 portrait writer on top of the small Pdf class."""
-
-    def __init__(self, title: str, footer: str):
-        self.pdf = Pdf(title)
-        self.footer = footer
-        self.n = 0
-        self.y = 0.0
-        self.W, self.H = A4
-
-    def new_page(self):
-        self.pdf.page(A4)
-        self.n += 1
-        self.y = self.H - M
-        self.pdf.text(M, 26, self.footer, 7.5, "F3", color=GREY)
-        self.pdf.text(self.W - M, 26, f"Page {self.n}", 7.5, "F1", "right", GREY)
-
-    def need(self, h: float):
-        if self.y - h < M:
-            self.new_page()
-
-    def part(self, no: str, title: str):
-        self.new_page()
-        self.pdf.rect(0, self.H - 78, self.W, 78, fill=NAVY)
-        self.pdf.text(M, self.H - 40, no, 10, "F2", color=(0.98, 0.78, 0.3))
-        self.pdf.text(M, self.H - 62, title, 18, "F2", color=(1, 1, 1))
-        self.y = self.H - 104
-
-    def h(self, t: str, size: float = 12):
-        self.need(size * 2.4)
-        self.y -= 4
-        self.pdf.text(M, self.y, t, size, "F2", color=NAVY)
-        self.y -= size * 1.7
-
-    def para(self, t: str, size: float = 10.5, font: str = "F1"):
-        for line in wrap(t or "", size, self.W - 2 * M, font):
-            self.need(size * 1.5)
-            self.pdf.text(M, self.y, line, size, font)
-            self.y -= size * 1.45
-        self.y -= 4
-
-    def kv(self, rows: list[tuple[str, str]], size: float = 10):
-        for k, v in rows:
-            if not v:
-                continue
-            lines = wrap(str(v), size, self.W - 2 * M - 150)
-            self.need(size * 1.5 * len(lines))
-            self.pdf.text(M, self.y, k, size, "F2", color=GREY)
-            for ln in lines:
-                self.pdf.text(M + 150, self.y, ln, size)
-                self.y -= size * 1.45
-        self.y -= 6
-
-    def table(self, head: list[str], rows: list[list], widths: list[float], size: float = 9):
-        total = self.W - 2 * M
-        cols = [w * total / sum(widths) for w in widths]
-
-        def header():
-            self.need(size * 2.2 * 2)
-            self.pdf.rect(M, self.y - size * 0.6, total, size * 1.9, fill=(0.93, 0.94, 0.97))
-            x = M
-            for t, w in zip(head, cols):
-                self.pdf.text(x + 4, self.y + size * 0.15, t, size, "F2")
-                x += w
-            self.y -= size * 2.1
-        header()
-        if not rows:
-            self.pdf.text(M + 4, self.y, "No records.", size, "F3", color=GREY)
-            self.y -= size * 2
-            return
-        for i, r in enumerate(rows):
-            cells = [wrap("" if v is None else str(v), size, w - 8) for v, w in zip(r, cols)]
-            hgt = max(len(c) for c in cells) * size * 1.35 + 4
-            if self.y - hgt < M:
-                self.new_page()
-                header()
-            if i % 2:
-                self.pdf.rect(M, self.y - hgt + size * 1.0, total, hgt, fill=(0.98, 0.98, 0.99))
-            x = M
-            for lines, w in zip(cells, cols):
-                yy = self.y
-                for ln in lines:
-                    self.pdf.text(x + 4, yy, ln, size)
-                    yy -= size * 1.35
-                x += w
-            self.y -= hgt
-        self.y -= 8
-
-    def photos(self, photos: list, per_row: int = 2):
-        if not photos:
-            return
-        gap = 14
-        bw = (self.W - 2 * M - gap * (per_row - 1)) / per_row
-        bh = bw * 0.72
-        for i, ph in enumerate(photos):
-            col = i % per_row
-            if col == 0:
-                self.need(bh + 28)
-            x = M + col * (bw + gap)
-            top = self.y
-            try:
-                im = self.pdf.add_image(ph.data)
-                self.pdf.rect(x, top - bh, bw, bh, fill=(0.96, 0.96, 0.97))
-                self.pdf.image_fit(im, x, top - bh, bw, bh)
-            except Exception:  # noqa: BLE001
-                self.pdf.text(x, top - 20, "(image could not be embedded)", 9, "F3", color=GREY)
-            if ph.caption:
-                self.pdf.text(x + bw / 2, top - bh - 12, ph.caption[:80], 8.5, "F3", "center", GREY)
-            if col == per_row - 1 or i == len(photos) - 1:
-                self.y = top - bh - 26
-
-    def full_image(self, ph, caption: str | None = None):
-        """One scan or the poster, as large as the page allows."""
-        self.need(200)
-        try:
-            im = self.pdf.add_image(ph.data)
-            box_h = self.y - M - 20
-            self.pdf.image_fit(im, M, M + 20, self.W - 2 * M, box_h)
-        except Exception:  # noqa: BLE001
-            self.pdf.text(M, self.y - 20, "(image could not be embedded)", 9, "F3", color=GREY)
-        if caption or ph.caption:
-            self.pdf.text(self.W / 2, M + 6, (caption or ph.caption)[:100], 8.5, "F3", "center", GREY)
-        self.y = M
-
-
-def _rgb(hex_: str | None, d=NAVY):
-    try:
-        return tuple(int(hex_[i:i + 2], 16) / 255 for i in (1, 3, 5))
-    except (TypeError, ValueError, IndexError):
-        return d
-
-
-def _brand_img(doc: _Doc, key: str):
-    """The college's letterhead or logo as a PDF image, added once per file."""
-    b = getattr(doc, "brand", None)
-    data = getattr(b, key, None) if b else None
-    if not data:
-        return None
-    cache = doc.__dict__.setdefault("_imgs", {})
-    if key not in cache:
-        try:
-            cache[key] = doc.pdf.add_image(data)
-        except Exception:  # noqa: BLE001 — a bad image must not break the file
-            cache[key] = None
-    return cache[key]
-
-
-def _letterhead(doc: _Doc, college: str, dept_line: str | None):
-    """The college's own letterhead image when it has one, else its logo, name,
-    tagline and address set like a letterhead."""
-    p, b = doc.pdf, getattr(doc, "brand", None)
-    color = _rgb(b.primary_color) if b else NAVY
-    img = _brand_img(doc, "letterhead") if b and b.use_letterhead else None
-    if img:
-        meta = next(i for i in p.images if i["name"] == img)
-        w = doc.W - 2 * M
-        h = min(130, w * meta["h"] / max(1, meta["w"]))
-        p.image_fit(img, M, doc.y - h + 12, w, h)
-        doc.y -= h - 4
-    else:
-        logo = _brand_img(doc, "logo")
-        top = doc.y
-        if logo:
-            p.image_fit(logo, M, top - 48, 58, 58)
-        name = (b.college_name if b and b.college_name else college) or ""
-        p.text(doc.W / 2, doc.y, name, 14, "F2", "center", color)
-        doc.y -= 15
-        for line in [x for x in ((b.tagline, b.accreditation) if b else ()) if x]:
-            p.text(doc.W / 2, doc.y, line, 9, "F3", "center", GREY)
-            doc.y -= 12
-        if b and b.address:
-            p.text(doc.W / 2, doc.y, b.address[:110], 8.5, "F1", "center", GREY)
-            doc.y -= 11
-        if b and b.contact:
-            p.text(doc.W / 2, doc.y, b.contact[:110], 8.5, "F1", "center", GREY)
-            doc.y -= 11
-        if logo:
-            doc.y = min(doc.y, top - 54)
-    if dept_line:
-        doc.y -= 2
-        p.text(doc.W / 2, doc.y, dept_line, 10, "F2" if img else "F1", "center", GREY)
-        doc.y -= 12
-    p.line(M, doc.y, doc.W - M, doc.y, color, 1.2)
-    if b and b.accent_color:
-        p.line(M, doc.y - 2.5, doc.W - M, doc.y - 2.5, _rgb(b.accent_color), 0.6)
-    doc.y -= 22
-
-
-def _letter(doc: _Doc, college: str, d: dict, kind: str):
-    """A typed letter or circular on the college's letterhead."""
-    p = doc.pdf
-    _letterhead(doc, college, d.get("department_line"))
-    ref = d.get("ref_no") or ""
-    p.text(M, doc.y, f"Ref: {ref}" if ref else "", 10)
-    p.text(doc.W - M, doc.y, f"Date: {_fmt_day(d.get('date'))}" if d.get("date") else "", 10, "F1", "right")
-    doc.y -= 26
+# ---------------------------------------------------------------- the file (PDF and Word)
+def _letter_block(d: dict, kind: str, college: str) -> tuple:
+    """A typed letter or circular; the letterhead is already on every page."""
     if kind == "circular":
-        p.text(doc.W / 2, doc.y, "CIRCULAR", 13, "F2", "center")
-        doc.y -= 22
-    else:
-        doc.para("To,\n" + (d.get("to") or ""))
-        if d.get("through"):
-            doc.para("Through: " + d["through"])
-        frm = ", ".join(x for x in (d.get("from_name"), d.get("from_designation")) if x)
-        if frm:
-            doc.para(f"From: {frm}")
-    if d.get("subject"):
-        doc.para("Subject: " + d["subject"], 10.5, "F2")
-    doc.para(d.get("body") or "")
-    doc.y -= 30
-    if kind == "circular":
-        doc.need(60)
-        p.text(doc.W - M, doc.y, d.get("issued_by") or "Principal", 10.5, "F2", "right")
-        doc.y -= 30
-        doc.para("Copy to: all class teachers, notice boards, the IQAC.", 9, "F3")
-    else:
-        doc.need(90)
-        p.text(M, doc.y, "Yours faithfully,", 10.5)
-        p.text(M, doc.y - 40, d.get("from_name") or d.get("from_designation") or "", 10.5, "F2")
-        if d.get("from_designation") and d.get("from_name"):
-            p.text(M, doc.y - 54, d["from_designation"], 9, "F1", color=GREY)
-        if kind != "permission":
-            doc.y -= 70
-            return
-        p.text(doc.W - M, doc.y, "Approved / Permitted", 10.5, "F2", "right")
-        p.text(doc.W - M, doc.y - 40, d.get("approved_by") or "Principal", 10.5, "F2", "right")
-        if d.get("approved_on"):
-            p.text(doc.W - M, doc.y - 54, f"on {_fmt_day(d['approved_on'])}", 9, "F1", "right", GREY)
-        doc.y -= 70
+        return ("letter", {"ref": d.get("ref_no"), "date": _fmt_day(d.get("date")) if d.get("date") else "",
+                           "heading": "CIRCULAR", "subject": d.get("subject"), "body": d.get("body"),
+                           "sign_right": ("", d.get("issued_by") or "Principal", ""),
+                           "note": "Copy to: all class teachers, notice boards, the IQAC."})
+    frm = ", ".join(x for x in (d.get("from_name"), d.get("from_designation")) if x)
+    out = {"ref": d.get("ref_no"), "date": _fmt_day(d.get("date")) if d.get("date") else "",
+           "to": "To,\n" + _cap(d.get("to") or ""), "through": f"Through: {d['through']}" if d.get("through") else "",
+           "from": f"From: {frm}" if frm else "", "subject": d.get("subject"), "body": d.get("body"),
+           "sign_left": ("Yours faithfully,", d.get("from_name") or d.get("from_designation") or "",
+                         d.get("from_designation") if d.get("from_name") else "")}
+    if kind == "permission":
+        out["sign_right"] = ("Approved / Permitted", d.get("approved_by") or "Principal",
+                             f"on {_fmt_day(d['approved_on'])}" if d.get("approved_on") else "")
+    return ("letter", out)
 
 
-def _ceremony(doc: _Doc, d: dict, photos: list):
-    doc.kv([("Date", _fmt_day(d.get("date"))), ("Time", d.get("time")), ("Venue", d.get("venue")),
-            ("Chief guest", d.get("chief_guest")), ("Dignitaries", d.get("guests"))])
-    doc.h("Agenda", 11)
-    agenda = [a for a in (d.get("agenda") or []) if (a.get("item") or "").strip()]
-    doc.table(["Time", "Programme", "By"], [[a.get("time"), a.get("item"), a.get("by")] for a in agenda], [14, 52, 34])
-    if d.get("summary"):
-        doc.h("Report", 11)
-        doc.para(d["summary"])
-    if photos:
-        doc.h("Photos", 11)
-        doc.photos(photos)
-
-
-
-
-def _scans(doc: _Doc, photos: list, full: bool = True):
-    if full:
-        for i, ph in enumerate(photos):
-            if i:
-                doc.new_page()
-            doc.full_image(ph)
-    else:
-        doc.photos(photos)
-
-
-def _render_part(doc: _Doc, p: dict, f: dict, rec: dict, by, college: str, dept: str, t: dict):
-    k, kind = p["key"], p["kind"]
-    d = f.get(k) or {}
-    head = {**d, "department_line": f"Department of {dept}" if dept else ""}
-    if kind == "letter":
-        if by(k):
-            _scans(doc, by(k))
-        else:
-            _letter(doc, college, head, "permission" if p["variant"] == "permission" else "letter")
-    elif kind == "circular":
-        if by(k):
-            _scans(doc, by(k))
-        else:
-            _letter(doc, college, head, "circular")
-    elif kind == "image":
-        if by(k):
-            _scans(doc, by(k), p.get("full", True))
-        else:
-            doc.para("Not attached.", 10, "F3")
-    elif kind == "ceremony":
-        _ceremony(doc, d, by(k))
-    elif kind == "report":
-        rows = []
-        for fld in p["fields"]:
-            v = d.get(fld[0])
-            if v:
-                rows.append((fld[1], _fmt_day(v) if (len(fld) > 2 and fld[2] == "date") else str(v)))
-        doc.kv(rows)
-        if not rows and not d.get("summary") and not by(k):
-            doc.para("Not written yet.", 10, "F3")
-        if d.get("summary"):
-            doc.h(p.get("label") or "Report", 11)
-            doc.para(d["summary"])
-        if by(k):
-            doc.h("Photos", 11)
-            doc.photos(by(k))
-    elif kind == "table":
-        cols = p["columns"]
-        rows = [r for r in d.get("rows") or [] if any(str(v).strip() for v in r.values())]
-        body = [[i + 1] + [r.get(c[0], "") for c in cols] for i, r in enumerate(rows)]
-        if p.get("total"):
-            tot = 0.0
-            for r in rows:
-                try:
-                    tot += float(str(r.get(p["total"]) or 0).replace(",", ""))
-                except ValueError:
-                    pass
-            body.append([""] + ["Total" if i == 0 else (f"{tot:,.2f}" if c[0] == p["total"] else "")
-                                for i, c in enumerate(cols)])
-        doc.table(["#"] + [c[1] for c in cols], body, [5] + [95 / len(cols)] * len(cols))
-        if by(k):
-            doc.photos(by(k))
-    elif kind == "participants":
-        doc.table(["#", "Roll no", "Name", "Branch", "Year / Sec", "Attended", "%"],
-                  [[i + 1, r["roll_no"], r["name"], r["branch"] or "", f"{r['year'] or ''} {r['section'] or ''}".strip(),
-                    f"{r['attended']} / {r['due']}" if r["due"] else "-", r["pct"] if r["pct"] is not None else ""]
-                   for i, r in enumerate(rec["people"])], [5, 15, 30, 12, 12, 13, 8], 8.5)
-    elif kind == "summary":
-        st = rec["stats"]
-        tt = st.get("tests") or {}
-        dash = "-"
-        doc.table(["Measure", "Value"], [
-            ["Participants", st["enrolled"]], ["Sessions planned / held", f"{st['sessions']} / {st['held']}"],
-            ["Overall attendance", f"{st['attendance_pct']}%" if st["attendance_pct"] is not None else dash],
-            [f"Participants with {st['minimum']:.0f}% attendance or more", st["met_minimum"]],
-            ["Certificates issued", st["certificates"]], ["Feedback responses", st["feedback"]],
-            ["Average session rating (out of 5)", st["session_avg"] if st["session_avg"] is not None else dash],
-            ["Average resource person rating (out of 5)", st["trainer_avg"] if st["trainer_avg"] is not None else dash],
-        ] + ([["Pre-test average", f"{tt.get('avg_pre')}%"], ["Post-test average", f"{tt.get('avg_post')}%"],
-              ["Average improvement", f"{tt.get('avg_gain')} points"]] if tt.get("configured") and tt.get("took_both") else []),
-            [60, 40])
-        if f.get("outcomes"):
-            doc.h("Outcomes", 12)
-            doc.para(f["outcomes"])
-
-
-def _included(p: dict, f: dict, rec: dict, photos) -> bool:
-    if p["kind"] in ("signatures",):
-        return False
-    if p.get("required", True) or p["kind"] in ("summary", "days"):
-        return True
-    return _part_state(p, f, rec, photos)[1]
-
-
-def build_pdf(s: Session, c: Ctx) -> tuple[bytes, str]:
+def _layout(s: Session, c: Ctx):
     if not (c.has(*DOWNLOADERS) or c.is_super):
         raise Forbidden("Only the coordinators, HOD, cell chairperson, Principal and IQAC download the activity file",
                         code="FORBIDDEN_ROLE")
+    from .filedoc import Head
+    from .studio import brand_for_pdf
     ev = c.event
     rec, saved, t, f = _assemble(s, c)
     photos = _photos(s, c, with_data=True)
 
     def by(sec, day=None):
         return [p for p in photos if p.section == sec and (day is None or p.day_no == day)]
+    brand = brand_for_pdf(s, ev.college_id)
+    college = (brand.college_name if brand and brand.college_name else ev.college_name) or ""
+    dept = _dept(ev, f)
+    head = Head(college=college, dept_line=f"Department of {dept}" if dept else "",
+                tagline=(brand.tagline if brand else "") or "", accreditation=(brand.accreditation if brand else "") or "",
+                address=(brand.address if brand else "") or "", contact=(brand.contact if brand else "") or "",
+                logo=brand.logo if brand else None,
+                letterhead=brand.letterhead if brand and brand.use_letterhead else None,
+                primary=(brand.primary_color if brand else None) or "#1b2a5a",
+                accent=(brand.accent_color if brand else None) or "#b91c1c")
     n = len(rec["days"])
-    college = ev.college_name or ""
-    dept = f.get("department") or ", ".join(ev.branches or [])
-    parts = [p for p in t["parts"] if _included(p, f, rec, photos)]
-    title = "IQAC ACTIVITY FILE"
-    doc = _Doc(f"{ev.name} - activity file", f"{ev.name} · {college} · {t['label']} file for IQAC")
-    from .studio import brand_for_pdf
-    doc.brand = brand_for_pdf(s, ev.college_id)
-    if doc.brand and doc.brand.college_name:
-        college = doc.brand.college_name
+    nr = f.get("narrative") or {}
+    B: list[tuple] = []
 
-    # cover
-    doc.new_page()
-    p, W, H = doc.pdf, doc.W, doc.H
-    p.rect(0, H - 300, W, 300, fill=_rgb(doc.brand.primary_color) if doc.brand else NAVY)
-    logo = _brand_img(doc, "logo")
-    if logo:
-        p.rect(W / 2 - 34, H - 62, 68, 52, fill=(1, 1, 1))
-        p.image_fit(logo, W / 2 - 30, H - 58, 60, 44)
-    p.text(W / 2, H - 80, college, 16, "F2", "center", (1, 1, 1))
-    if dept:
-        p.text(W / 2, H - 102, f"Department of {dept}", 11, "F1", "center", (0.85, 0.88, 0.95))
-    p.text(W / 2, H - 150, title, 12, "F2", "center", (0.98, 0.78, 0.3))
-    yy = H - 182
-    for line in wrap(ev.name, 22, W - 2 * M, "F2")[:3]:
-        p.text(W / 2, yy, line, 22, "F2", "center", (1, 1, 1))
-        yy -= 28
-    p.text(W / 2, yy - 4, (f"{n}-day " if n > 1 else "") + t["label"], 11, "F3", "center", (0.85, 0.88, 0.95))
-    doc.y = H - 340
-    dates = f"{_fmt_day(ev.start_date)} to {_fmt_day(ev.end_date)}" if ev.end_date != ev.start_date else _fmt_day(ev.start_date)
-    criteria = f.get("criteria") or ("NAAC: " + "; ".join(t["naac"]) + "\nNBA: " + "; ".join(t["nba"]))
-    doc.kv([("Activity type", t["label"]), ("Dates", dates), ("Venue", ev.venue),
-            ("Organised by", f.get("organised_by")), ("Level", f.get("level")),
-            ("Academic year", f.get("academic_year")), ("Coordinator", f.get("coordinator")),
-            ("Resource persons", ", ".join(rec["trainers"])), ("Participants", str(rec["stats"]["enrolled"] or "")),
-            ("Evidence for", criteria), ("Submitted to", "Internal Quality Assurance Cell (IQAC)")], 10.5)
-    doc.h("Contents", 12)
-    for i, q in enumerate(parts, 1):
-        doc.para(f"{i}. {q['title']}" + (f" (Day 1 to Day {n})" if q["kind"] == "days" else ""), 10.5)
-    doc.para(f"{len(parts) + 1}. Signatures", 10.5)
-    if f.get("objectives"):
-        doc.h("Objectives", 12)
-        doc.para(f["objectives"])
+    # ---- the report
+    B.append(("title", [(nr.get("title") or ev.name, 12.5, True)] + [
+        (x, 12, True) for x in ("Organised by", nr.get("organised_by_line"), nr.get("collaboration"), nr.get("held")) if x]))
+    for key, label, kind in AT.NARRATIVE_SECTIONS:
+        v = (nr.get(key) or "").strip()
+        if key == "links":
+            continue
+        if not v:
+            continue
+        B.append(("h", label))
+        if kind == "list":
+            B.append(("ol", _lines(v)))
+        elif kind == "bullets":
+            B.append(("ul", _lines(v)))
+        else:
+            for para in [x for x in v.split("\n") if x.strip()]:
+                B.append(("p", para.strip()))
+        if key == "interaction":
+            gal = by("narrative")
+            if gal:
+                B.append(("h", "Photo Gallery"))
+                B.append(("gallery", [(ph.data, ph.caption or nr.get("gallery_caption") or "") for ph in gal]))
+            links = _lines(nr.get("links"))
+            if links:
+                B.append(("h", "Links"))
+                for u in links:
+                    B.append(("p", u))
+    sig = [(x.get("name") or "", x.get("role") or "") for x in (f.get("signatories") or []) if x.get("role")]
+    B.append(("sign", sig))
 
-    for i, q in enumerate(parts, 1):
-        if q["kind"] == "days":
+    # ---- annexures: only the parts that have something in them
+    no = 0
+
+    def annex(title):
+        nonlocal no
+        no += 1
+        B.append(("annex", f"Annexure {no}: {title}"))
+
+    for p in t["parts"]:
+        k, kind = p["key"], p["kind"]
+        d = f.get(k) or {}
+        pics = by(k)
+        if kind in ("narrative", "signatures"):
+            continue
+        if kind in ("letter", "circular"):
+            annex(p["title"])
+            if pics:
+                for i, ph in enumerate(pics):
+                    if i:
+                        annex(p["title"] + " (continued)")
+                    B.append(("image", ph.data, ph.caption or ""))
+            else:
+                variant = "circular" if kind == "circular" else ("permission" if p["variant"] == "permission" else "letter")
+                B.append(_letter_block(d, variant, college))
+        elif kind == "image":
+            if not pics:
+                continue
+            annex(p["title"])
+            if p.get("full", True):
+                for i, ph in enumerate(pics):
+                    if i:
+                        annex(p["title"] + " (continued)")
+                    B.append(("image", ph.data, ph.caption or ""))
+            else:
+                B.append(("gallery", [(ph.data, ph.caption or "") for ph in pics]))
+        elif kind == "ceremony":
+            agenda = [a for a in (d.get("agenda") or []) if (a.get("item") or "").strip()]
+            has_detail = d.get("summary") or pics or d.get("chief_guest") or any((a.get("time") or "").strip() for a in agenda)
+            if not has_detail:
+                continue
+            annex(p["title"])
+            B.append(("kv", [("Date", _fmt_day(d.get("date"))), ("Time", d.get("time")), ("Venue", d.get("venue")),
+                             ("Chief guest", d.get("chief_guest")), ("Dignitaries", d.get("guests"))]))
+            if agenda:
+                B.append(("h", "Agenda"))
+                B.append(("table", ["Time", "Programme", "By"],
+                          [[a.get("time") or "", a.get("item"), a.get("by") or ""] for a in agenda], [16, 50, 34]))
+            if d.get("summary"):
+                B.append(("h", "Report"))
+                B += [("p", x) for x in d["summary"].split("\n") if x.strip()]
+            if pics:
+                B.append(("gallery", [(ph.data, ph.caption or "") for ph in pics]))
+        elif kind == "report":
+            rows = [(fld[1], _fmt_day(d.get(fld[0])) if len(fld) > 2 and fld[2] == "date" else str(d.get(fld[0])))
+                    for fld in p["fields"] if d.get(fld[0])]
+            if not (d.get("summary") or pics):     # date and venue alone repeat the report
+                continue
+            annex(p["title"])
+            B.append(("kv", rows))
+            if d.get("summary"):
+                B.append(("h", p.get("label") or "Report"))
+                B += [("p", x) for x in d["summary"].split("\n") if x.strip()]
+            if pics:
+                B.append(("gallery", [(ph.data, ph.caption or "") for ph in pics]))
+        elif kind == "table":
+            cols = p["columns"]
+            rows = [r for r in d.get("rows") or [] if any(str(v).strip() for v in r.values())]
+            if not rows:
+                continue
+            body = [[str(i + 1)] + [str(r.get(c_[0], "") or "") for c_ in cols] for i, r in enumerate(rows)]
+            if p.get("total"):
+                tot = 0.0
+                for r in rows:
+                    try:
+                        tot += float(str(r.get(p["total"]) or 0).replace(",", ""))
+                    except ValueError:
+                        pass
+                body.append([""] + ["Total" if i == 0 else (f"{tot:,.2f}" if c_[0] == p["total"] else "")
+                                    for i, c_ in enumerate(cols)])
+            annex(p["title"])
+            B.append(("table", ["S. No."] + [c_[1] for c_ in cols], body, [7] + [93 / len(cols)] * len(cols)))
+            if pics:
+                B.append(("gallery", [(ph.data, ph.caption or "") for ph in pics]))
+        elif kind == "days":
             for dd in rec["days"]:
                 dn = dd["day_no"]
-                d = (f.get("days") or {}).get(str(dn)) or {}
-                doc.part(f"PART {i} · DAY {dn} OF {n}", f"Day {dn} · {_fmt_day(dd['date'])}")
-                doc.kv([("Topics", d.get("topics")), ("Resource person", d.get("resource_person"))])
-                rows = [[r["time"], r["name"], r["trainer"] or "",
-                         (r["room"] or "") + (f" ({r['batch']})" if r["batch"] else ""),
-                         f"{r['present']} / {r['expected']}" if r["held"] else "Not held",
-                         r["rating"] if r["rating"] is not None else ""] for r in dd["sessions"]]
-                doc.h("Sessions", 11)
-                doc.table(["Time", "Session", "Resource person", "Room", "Present", "Rating"], rows, [24, 28, 19, 11, 10, 8])
-                if d.get("summary"):
-                    doc.h("Report", 11)
-                    doc.para(d["summary"])
-                if d.get("outcomes"):
-                    doc.h("Outcomes", 11)
-                    doc.para(d["outcomes"])
+                dv = (f.get("days") or {}).get(str(dn)) or {}
+                sess = dd["sessions"]
+                if not (sess or dv.get("summary") or by("day", dn)):
+                    continue
+                annex(f"Day {dn} report ({_fmt_day(dd['date'])})" if n > 1 else f"Report of the day ({_fmt_day(dd['date'])})")
+                B.append(("kv", [("Topics", dv.get("topics")), ("Resource person", dv.get("resource_person"))]))
+                if sess:
+                    B.append(("table", ["Time", "Session", "Resource person", "Venue", "Present"],
+                              [[r["time"], r["name"], r["trainer"] or "", r["room"] or "",
+                                f"{r['present']} / {r['expected']}" if r["held"] else "Not held"] for r in sess],
+                              [22, 30, 22, 14, 12]))
+                if dv.get("summary"):
+                    B.append(("h", "Report"))
+                    B += [("p", x) for x in dv["summary"].split("\n") if x.strip()]
+                if dv.get("outcomes"):
+                    B.append(("h", "Outcomes"))
+                    B += [("p", x) for x in dv["outcomes"].split("\n") if x.strip()]
                 if by("day", dn):
-                    doc.h("Photos", 11)
-                    doc.photos(by("day", dn))
-            continue
-        doc.part(f"PART {i}", q["title"])
-        _render_part(doc, q, f, rec, by, college, dept, t)
-
+                    B.append(("gallery", [(ph.data, ph.caption or "") for ph in by("day", dn)]))
+        elif kind == "participants":
+            if not rec["people"]:
+                continue
+            annex(p["title"])
+            B.append(("table", ["S. No.", "Roll No.", "Name", "Branch", "Year / Sec", "Attended", "%"],
+                      [[str(i + 1), r["roll_no"] or "", r["name"] or "", r["branch"] or "",
+                        f"{r['year'] or ''} {r['section'] or ''}".strip(),
+                        f"{r['attended']} / {r['due']}" if r["due"] else "-",
+                        "" if r["pct"] is None else str(r["pct"])] for i, r in enumerate(rec["people"])],
+                      [8, 15, 29, 12, 12, 13, 8]))
+        elif kind == "summary":
+            st = rec["stats"]
+            if not st["enrolled"]:
+                continue
+            tt = st.get("tests") or {}
+            dash = "-"
+            annex(p["title"])
+            rows = [["Participants", st["enrolled"]], ["Sessions planned / held", f"{st['sessions']} / {st['held']}"],
+                    ["Overall attendance", f"{st['attendance_pct']}%" if st["attendance_pct"] is not None else dash],
+                    [f"Participants with {st['minimum']:.0f}% attendance or more", st["met_minimum"]],
+                    ["Certificates issued", st["certificates"]], ["Feedback responses", st["feedback"]],
+                    ["Average session rating (out of 5)", st["session_avg"] if st["session_avg"] is not None else dash],
+                    ["Average resource person rating (out of 5)", st["trainer_avg"] if st["trainer_avg"] is not None else dash]]
+            if tt.get("configured") and tt.get("took_both"):
+                rows += [["Pre-test average", f"{tt.get('avg_pre')}%"], ["Post-test average", f"{tt.get('avg_post')}%"],
+                         ["Average improvement", f"{tt.get('avg_gain')} points"]]
+            B.append(("table", ["Measure", "Value"], [[a, str(b)] for a, b in rows], [65, 35]))
     gallery = [ph for ph in photos if not ph.section]
-    doc.part(f"PART {len(parts) + 1}", "Signatures" if not gallery else "More photos and signatures")
     if gallery:
-        doc.photos(gallery)
-    doc.need(160)
-    sig = [x for x in (f.get("signatories") or []) if x.get("role")]
-    cols = 4 if len(sig) >= 4 else max(1, len(sig))
-    cw = (W - 2 * M) / cols
-    top = doc.y - 50
-    for j, x in enumerate(sig[:8]):
-        cx = M + (j % cols) * cw + cw / 2
-        ty = top - (j // cols) * 80
-        p.line(cx - cw / 2 + 10, ty, cx + cw / 2 - 10, ty, GREY, 0.6)
-        p.text(cx, ty - 12, x.get("name") or "", 9.5, "F2", "center")
-        p.text(cx, ty - 24, x.get("role") or "", 8.5, "F1", "center", GREY)
+        annex("More photos")
+        B.append(("gallery", [(ph.data, ph.caption or "") for ph in gallery]))
+    head.footer_left = ""
     safe = "".join(ch if ch.isalnum() else "-" for ch in ev.name)[:50].strip("-")
-    return doc.pdf.output(), f"Activity-file-{safe}-{ev.start_date}.pdf"
+    return head, B, f"{ev.name} - report", f"Report-{safe}-{ev.start_date}"
+
+
+def build_pdf(s: Session, c: Ctx) -> tuple[bytes, str]:
+    from .filedoc import to_pdf
+    head, blocks, title, name = _layout(s, c)
+    return to_pdf(head, blocks, title), name + ".pdf"
+
+
+def build_docx(s: Session, c: Ctx) -> tuple[bytes, str]:
+    from .filedoc import to_docx
+    head, blocks, title, name = _layout(s, c)
+    return to_docx(head, blocks, title), name + ".docx"

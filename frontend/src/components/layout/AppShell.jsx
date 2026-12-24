@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -47,6 +47,9 @@ import {
   FileCheck2,
   Timer,
   Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X,
 } from "lucide-react";
 import { BrandTile } from "../ui/Brand.jsx";
 import { Badge } from "../ui/primitives.jsx";
@@ -196,21 +199,49 @@ function visibleItems(items, roles) {
   return items.filter((it) => !it.roles || roles.some((r) => it.roles.includes(r)));
 }
 
-// Active item: glass plate, gold rail and gold icon (company-site accents).
-const linkClass = ({ isActive }) =>
-  `relative w-full flex items-center gap-3 px-3 h-11 rounded-xl text-sm font-medium transition-all ${
+// Sidebar item. Expanded: icon + label on a glass plate, gold rail when active.
+// Collapsed (desktop rail): icon only, centred, label as a tooltip.
+const linkClass = (collapsed) => ({ isActive }) =>
+  `group relative flex items-center rounded-2xl text-sm font-medium transition-all ${
+    collapsed ? "h-11 w-11 mx-auto justify-center" : "w-full gap-3 px-3 h-10"
+  } ${
     isActive
-      ? "bg-gradient-to-r from-white/[0.12] to-white/[0.03] text-white ring-1 ring-inset ring-white/10 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)] [&_svg]:text-amber-400 before:absolute before:-left-3 before:top-2.5 before:bottom-2.5 before:w-[3px] before:rounded-r-full before:bg-amber-400 before:shadow-[0_0_12px_rgba(255,201,74,0.8)]"
+      ? "bg-white/[0.10] text-white ring-1 ring-inset ring-white/10 [&_svg]:text-amber-400 before:absolute before:-left-2 before:top-2.5 before:bottom-2.5 before:w-[3px] before:rounded-full before:bg-amber-400 before:shadow-[0_0_12px_rgba(255,201,74,0.8)]"
       : "text-navy-300 hover:bg-white/[0.06] hover:text-white"
   }`;
+
+const RAIL_KEY = "lare_sidebar_collapsed";
+
+function NavItem({ item, collapsed, onClick }) {
+  return (
+    <NavLink to={item.to} end={item.end} onClick={onClick} className={linkClass(collapsed)}
+             title={collapsed ? item.label : undefined} aria-label={collapsed ? item.label : undefined}>
+      <item.icon size={19} strokeWidth={1.75} className="shrink-0" />
+      {!collapsed && <span className="min-w-0 truncate">{item.label}</span>}
+    </NavLink>
+  );
+}
 
 export function AppShell({ children, product = "lms" }) {
   const cfg = PRODUCTS[product] || PRODUCTS.lms;
   const { user, logout } = useAuth();
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
+  const [rail, setRail] = useState(() => localStorage.getItem(RAIL_KEY) === "1");
   const [theme, setThemeState] = useState(getTheme());
   const roles = user?.roles || [];
+
+  useEffect(() => { localStorage.setItem(RAIL_KEY, rail ? "1" : "0"); }, [rail]);
+  // The mobile drawer always shows labels; only the desktop sidebar collapses.
+  const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const on = (e) => { setDesktop(e.matches); if (e.matches) setOpen(false); };
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  const collapsed = rail && desktop;
+  const close = () => setOpen(false);
 
   const initials = (user?.full_name || user?.email || "?")
     .split(/[\s@.]/)
@@ -222,119 +253,138 @@ export function AppShell({ children, product = "lms" }) {
   const firstName = (user?.full_name || user?.email || "there").split(/[\s@]/)[0];
 
   return (
-    <div className="min-h-screen bg-slate-50 bg-[radial-gradient(ellipse_70%_40%_at_100%_0%,rgb(var(--c-brand-50)),transparent_70%)] lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
+    <div className={`min-h-screen bg-slate-50 bg-[radial-gradient(ellipse_70%_40%_at_100%_0%,rgb(var(--c-brand-50)),transparent_70%)] lg:grid ${
+      collapsed ? "lg:grid-cols-[100px_minmax(0,1fr)]" : "lg:grid-cols-[284px_minmax(0,1fr)]"
+    }`}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-invert-900 focus:text-white focus:text-sm">Skip to content</a>
+
+      {/* Floating sidebar: a rounded panel set off the screen edges (desktop),
+          a detached drawer (mobile). */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-[260px] bg-navy-950 text-navy-300 flex flex-col overflow-hidden border-r border-white/5 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
-          open ? "translate-x-0" : "-translate-x-full"
-        }`}
+        className={`fixed top-3 bottom-3 left-3 z-40 w-[min(272px,calc(100vw-24px))] rounded-[26px] bg-navy-950 text-navy-300 flex flex-col overflow-hidden ring-1 ring-white/10 shadow-[0_24px_60px_-20px_rgba(10,22,51,0.65)] transition-[transform,width] duration-300
+          lg:sticky lg:top-3 lg:bottom-auto lg:left-auto lg:ml-3 lg:my-3 lg:h-[calc(100vh-24px)] lg:translate-x-0 ${
+          collapsed ? "lg:w-[76px]" : "lg:w-[260px]"
+        } ${open ? "translate-x-0" : "-translate-x-[calc(100%+24px)]"}`}
       >
-        {/* Depth: navy glow + faint grid, as on the company site */}
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_120%_60%_at_0%_0%,rgba(27,58,107,0.75),transparent_60%)]" />
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.05] [background-image:linear-gradient(rgba(255,255,255,.7)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.7)_1px,transparent_1px)] [background-size:32px_32px]" />
         <div aria-hidden className="pointer-events-none absolute -bottom-24 -left-16 h-56 w-56 rounded-full bg-amber-400/10 blur-3xl" />
 
-        <div className="relative px-4 pt-5 pb-4 border-b border-white/10">
-          <div className="flex items-center gap-2.5">
-            <BrandTile src="/brand/lct-mark.webp" alt="Lare Consulting and Technologies" size={40} />
-            <BrandTile src="/brand/cloud-logo.webp" alt="LARE Cloud Solutions" size={40} />
-            <div className="min-w-0 leading-tight">
-              <p className="font-display text-[13px] font-bold tracking-wide text-white">LARE</p>
-              <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-navy-300">Cloud Solutions</p>
+        <div className={`relative border-b border-white/10 ${collapsed ? "px-2 pt-4 pb-3" : "px-4 pt-4 pb-3"}`}>
+          <div className={`flex items-center ${collapsed ? "justify-center" : "gap-2.5"}`}>
+            <BrandTile src="/brand/cloud-logo.webp" alt="LARE Cloud Solutions" size={collapsed ? 40 : 36} />
+            {!collapsed && (
+              <>
+                <BrandTile src="/brand/lct-mark.webp" alt="Lare Consulting and Technologies" size={36} />
+                <div className="min-w-0 flex-1 leading-tight">
+                  <p className="font-display text-[13px] font-bold tracking-wide text-white">LARE</p>
+                  <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-navy-300">Cloud Solutions</p>
+                </div>
+                <button onClick={close} aria-label="Close menu"
+                        className="lg:hidden grid place-items-center h-9 w-9 rounded-xl text-navy-300 hover:bg-white/10 hover:text-white">
+                  <X size={18} />
+                </button>
+              </>
+            )}
+          </div>
+          {!collapsed && (
+            <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5">
+              <p className="font-display font-bold text-white text-[16px] leading-none">{cfg.title}</p>
+              <p className="mt-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] leading-snug text-amber-400/90">{cfg.tagline}</p>
             </div>
-          </div>
-          <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-3 backdrop-blur">
-            <p className="font-display font-bold text-white text-[17px] leading-none">{cfg.title}</p>
-            <p className="mt-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] leading-snug text-amber-400/90">{cfg.tagline}</p>
-          </div>
+          )}
         </div>
 
-        <nav className="relative flex-1 px-3 py-4 space-y-1 overflow-y-auto sidebar-scroll">
+        <nav className={`relative flex-1 py-3 space-y-1 overflow-y-auto overflow-x-hidden sidebar-scroll ${collapsed ? "px-2" : "px-3"}`}>
           {visibleItems(cfg.items, roles).map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.end} onClick={() => setOpen(false)} className={linkClass}>
-              <item.icon size={19} strokeWidth={1.75} />
-              {item.label}
-            </NavLink>
+            <NavItem key={item.to} item={item} collapsed={collapsed} onClick={close} />
           ))}
 
           {cfg.sections.map((sec) =>
             roles.some((r) => sec.roles.includes(r)) ? (
               <div key={sec.title}>
-                <p className="flex items-center gap-2 px-3 pt-5 pb-2 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-amber-400/80">
-                  <span className="h-px w-4 bg-amber-400/60" />
-                  {sec.title}
-                </p>
-                {sec.items
-                  .filter((item) => !item.roles || roles.some((r) => item.roles.includes(r)))
-                  .map((item) => (
-                  <NavLink key={item.to} to={item.to} onClick={() => setOpen(false)} className={linkClass}>
-                    <item.icon size={19} strokeWidth={1.75} />
-                    {item.label}
-                  </NavLink>
-                ))}
+                {collapsed ? (
+                  <span aria-hidden className="block mx-auto my-3 h-px w-8 bg-amber-400/40" />
+                ) : (
+                  <p className="flex items-center gap-2 px-3 pt-4 pb-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-amber-400/80">
+                    <span className="h-px w-4 bg-amber-400/60" />
+                    {sec.title}
+                  </p>
+                )}
+                <div className="space-y-1">
+                  {visibleItems(sec.items, roles).map((item) => (
+                    <NavItem key={item.to} item={item} collapsed={collapsed} onClick={close} />
+                  ))}
+                </div>
               </div>
             ) : null,
           )}
         </nav>
 
         {/* Settings + sign out. LARE Learn and LARE Hire are separate accounts,
-            so there is no in-session product switch — signing into the other
-            product means logging in with that account from the home page. */}
-        <div className="relative px-3 py-2 border-t border-white/10 space-y-1">
-          <NavLink to={`${cfg.base}/settings`} onClick={() => setOpen(false)} className={linkClass}>
-            <SettingsIcon size={19} strokeWidth={1.75} /> Settings
-          </NavLink>
+            so there is no in-session product switch. */}
+        <div className={`relative py-2 border-t border-white/10 space-y-1 ${collapsed ? "px-2" : "px-3"}`}>
+          <NavItem item={{ to: `${cfg.base}/settings`, icon: SettingsIcon, label: "Settings" }} collapsed={collapsed} onClick={close} />
           <button
             onClick={async () => { await logout(); nav(cfg.key === "drive" ? "/hire/login" : "/learn/login"); }}
-            className={linkClass({ isActive: false }) + " w-full"}
+            className={linkClass(collapsed)({ isActive: false })}
+            title={collapsed ? "Sign out" : undefined} aria-label="Sign out"
           >
-            <LogOut size={19} strokeWidth={1.75} /> Sign out
+            <LogOut size={19} strokeWidth={1.75} className="shrink-0" />{!collapsed && "Sign out"}
+          </button>
+          <button
+            onClick={() => setRail((r) => !r)}
+            className={`hidden lg:flex ${linkClass(collapsed)({ isActive: false })}`}
+            title={collapsed ? "Expand menu" : undefined} aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+          >
+            {collapsed ? <PanelLeftOpen size={19} strokeWidth={1.75} /> : <><PanelLeftClose size={19} strokeWidth={1.75} className="shrink-0" /> Collapse menu</>}
           </button>
         </div>
 
-        {/* Parent-company attribution */}
-        <div className="relative px-4 py-3.5 border-t border-white/10 flex items-center gap-3">
-          <BrandTile src="/brand/lct-logo.webp" alt="Lare Consulting and Technologies" size={48} />
-          <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] leading-snug text-navy-300">
-            A company of
-            <span className="block font-sans normal-case tracking-normal text-white font-semibold text-xs mt-0.5">Lare Consulting and Technologies Pvt Ltd</span>
-          </p>
-        </div>
+        {!collapsed && (
+          <div className="relative px-4 py-3 border-t border-white/10 flex items-center gap-3">
+            <BrandTile src="/brand/lct-logo.webp" alt="Lare Consulting and Technologies" size={40} />
+            <p className="min-w-0 font-mono text-[9px] uppercase tracking-[0.14em] leading-snug text-navy-300">
+              A company of
+              <span className="block font-sans normal-case tracking-normal text-white font-semibold text-[11px] mt-0.5">Lare Consulting and Technologies Pvt Ltd</span>
+            </p>
+          </div>
+        )}
       </aside>
 
       {open && (
-        <div className="fixed inset-0 z-30 bg-navy-950/60 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} />
+        <div className="fixed inset-0 z-30 bg-navy-950/60 backdrop-blur-sm lg:hidden" onClick={close} />
       )}
 
       <div className="flex flex-col min-h-screen min-w-0">
-        <header className="h-[70px] bg-surface/80 backdrop-blur-xl border-b border-slate-200/70 shadow-[0_1px_0_rgba(255,255,255,0.6),0_10px_30px_-20px_rgba(10,22,51,0.25)] flex items-center justify-between px-4 lg:px-8 sticky top-0 z-20">
+        <header className="h-[64px] sm:h-[70px] bg-surface/80 backdrop-blur-xl border-b border-slate-200/70 shadow-[0_1px_0_rgba(255,255,255,0.6),0_10px_30px_-20px_rgba(10,22,51,0.25)] flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-8 sticky top-0 z-20">
           <button
-            className="lg:hidden grid place-items-center h-10 w-10 rounded-md hover:bg-slate-100"
+            className="lg:hidden grid place-items-center h-10 w-10 shrink-0 rounded-xl hover:bg-slate-100"
             onClick={() => setOpen((o) => !o)}
-            aria-label="Toggle menu"
+            aria-label="Open menu"
           >
             <Menu size={20} />
           </button>
-          <div className="hidden lg:flex items-center gap-3.5">
-            <span className={`grid place-items-center h-11 w-11 rounded-xl ring-1 ring-inset ring-white/15 ${cfg.tile}`}>
+          <div className="hidden lg:flex items-center gap-3.5 min-w-0">
+            <span className={`grid place-items-center h-11 w-11 shrink-0 rounded-xl ring-1 ring-inset ring-white/15 ${cfg.tile}`}>
               <cfg.icon size={24} strokeWidth={2} />
             </span>
-            <div className="leading-tight">
-              <p className="font-display font-bold text-ink-900 text-xl -mb-0.5">{cfg.title}</p>
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-600 dark:text-amber-400 mt-1">{cfg.tagline}</p>
+            <div className="leading-tight min-w-0">
+              <p className="font-display font-bold text-ink-900 text-xl -mb-0.5 truncate">{cfg.title}</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-600 dark:text-amber-400 mt-1 truncate">{cfg.tagline}</p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:block text-right leading-tight mr-1">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div className="hidden sm:block text-right leading-tight mr-1 min-w-0">
               <p className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-slate-500">Welcome back</p>
-              <p className="font-display font-semibold text-ink-900 text-sm -mt-0.5">{firstName}</p>
+              <p className="font-display font-semibold text-ink-900 text-sm -mt-0.5 truncate">{firstName}</p>
             </div>
             {cfg.gamified && (
-              <Badge tone="amber"><Trophy size={13} /> Level 4</Badge>
+              <span className="hidden sm:inline-flex"><Badge tone="amber"><Trophy size={13} /> Level 4</Badge></span>
             )}
             <button
               onClick={() => setThemeState(toggleTheme())}
-              className="grid place-items-center h-10 w-10 rounded-full border border-slate-200 bg-surface hover:border-amber-500/60 text-slate-500 transition-colors"
+              className="grid place-items-center h-10 w-10 shrink-0 rounded-full border border-slate-200 bg-surface hover:border-amber-500/60 text-slate-500 transition-colors"
               aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
               title={theme === "dark" ? "Light mode" : "Dark mode"}
             >
@@ -342,7 +392,7 @@ export function AppShell({ children, product = "lms" }) {
             </button>
             <button
               onClick={() => nav(`${cfg.base}/notifications`)}
-              className="relative grid place-items-center h-10 w-10 rounded-full border border-slate-200 bg-surface hover:border-amber-500/60 transition-colors"
+              className="relative grid place-items-center h-10 w-10 shrink-0 rounded-full border border-slate-200 bg-surface hover:border-amber-500/60 transition-colors"
               aria-label="Notifications"
             >
               <Bell size={19} strokeWidth={1.75} />
@@ -350,14 +400,14 @@ export function AppShell({ children, product = "lms" }) {
             </button>
             <button
               onClick={() => nav(`${cfg.base}/profile`)}
-              className="grid place-items-center h-10 w-10 rounded-full bg-gradient-to-br from-navy-600 to-navy-950 text-amber-400 text-sm font-semibold ring-2 ring-amber-400/70 ring-offset-2 ring-offset-surface shadow-navy"
+              className="grid place-items-center h-10 w-10 shrink-0 rounded-full bg-gradient-to-br from-navy-600 to-navy-950 text-amber-400 text-sm font-semibold ring-2 ring-amber-400/70 ring-offset-2 ring-offset-surface shadow-navy"
               aria-label={`${initials} – profile`}
             >
               {initials}
             </button>
           </div>
         </header>
-        <main id="main" tabIndex={-1} className="flex-1 min-w-0 p-4 lg:p-8 outline-none">{children}</main>
+        <main id="main" tabIndex={-1} className="flex-1 min-w-0 p-3 sm:p-4 lg:p-8 outline-none">{children}</main>
       </div>
     </div>
   );
