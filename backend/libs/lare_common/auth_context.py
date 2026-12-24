@@ -343,3 +343,20 @@ def require_permission(*codes: str):
             return fn(*args, **kwargs)
         return wrapper
     return decorator
+
+
+def can_view_learner(learner_id: str, staff_roles, identity: "Identity | None" = None) -> bool:
+    """A learner sees their own records; staff holding one of ``staff_roles``
+    see a learner only within their reach (LARE admins: every college; college
+    roles: their college; HOD: their department; faculty and trainers: their
+    classes). Opens its own session on the service's database."""
+    from flask import current_app
+    ident = identity or current_identity()
+    if learner_id and learner_id == ident.user_id:
+        return True
+    if not ident.has_role(*staff_roles):
+        return False
+    if ident.scope.unrestricted:
+        return True
+    with current_app.extensions["db"].session() as s:
+        return learner_in_scope(s, learner_id, ident)

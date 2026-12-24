@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from lare_common.errors import (
-    BadRequest, Conflict, NotFound, Unauthorized,
+    BadRequest, Conflict, NotFound, TooManyRequests, Unauthorized,
 )
 from lare_common.security import new_id
 from lare_common.service_client import ServiceClient
@@ -75,6 +75,9 @@ class CandidateService:
                 raise Conflict(
                     "This email already has a LARE Hire account. Sign in at "
                     "/hire/login with your password instead.", code="account_exists") from exc
+            if exc.code == 429:
+                raise TooManyRequests("Too many code attempts. Wait 15 minutes and try again.",
+                                      code="otp_attempts_exceeded") from exc
             if exc.code in (400, 401, 403):
                 raise Unauthorized("This email can't be used for drive registration.",
                                    code="identity_rejected") from exc
@@ -113,8 +116,18 @@ class CandidateService:
                 raise Conflict(
                     "This email is already registered with a different phone number. "
                     "Use the phone number you registered with.", code="phone_mismatch")
-            ident = self._auth_call("/auth/v1/internal/drive-session",
-                                    {"user_id": existing.user_id})
+            try:
+                ident = self._auth_call("/auth/v1/internal/drive-session",
+                                        {"user_id": existing.user_id, "code": data.code})
+            except Unauthorized as exc:
+                if data.code:
+                    raise Unauthorized("That code is wrong or has expired. Check the latest "
+                                       "email, or ask for a new code.", code="invalid_code") from exc
+                raise
+            if ident.get("code_required"):
+                # Email + phone are not proof enough: the code emailed to the
+                # account is. Nothing changes until it is entered.
+                return self._code_step(ident), None, {}
         else:
             ident = self._auth_call("/auth/v1/internal/drive-register",
                                     {"email": email, "full_name": full_name})
@@ -150,7 +163,14 @@ class CandidateService:
             "expires_in": ident.get("expires_in"),
         }, user_id, drive
 
-    def resume(self, s: Session, student_id: str, phone: str) -> dict:
+    @staticmethod
+    def _code_step(ident: dict) -> dict:
+        out = {"code_required": True, "email_hint": ident.get("email_hint")}
+        if ident.get("dev_code"):
+            out["dev_code"] = ident["dev_code"]
+        return out
+
+    def resume(self, s: Session, student_id: str, phone: str, code: str | None = None) -> dict:
         """Sign back in with Student ID + the registered phone number."""
         cand = s.execute(select(Candidate).where(
             Candidate.student_id == student_id.strip().upper())).scalar_one_or_none()
@@ -158,9 +178,15 @@ class CandidateService:
         if not cand or not self._same_phone(cand.phone, phone):
             raise Unauthorized(self._BAD_RESUME, code="invalid_resume")
         try:
-            ident = self._auth_call("/auth/v1/internal/drive-session", {"user_id": cand.user_id})
+            ident = self._auth_call("/auth/v1/internal/drive-session",
+                                    {"user_id": cand.user_id, "code": code})
         except Unauthorized as exc:
+            if code:
+                raise Unauthorized("That code is wrong or has expired. Check the latest email, "
+                                   "or ask for a new code.", code="invalid_code") from exc
             raise Unauthorized(self._BAD_RESUME, code="invalid_resume") from exc
+        if ident.get("code_required"):
+            return self._code_step(ident)
         drive = None
         try:
             drive = self._active_drive()

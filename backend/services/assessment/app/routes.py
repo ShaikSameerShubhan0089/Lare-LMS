@@ -4,7 +4,7 @@ from __future__ import annotations
 from flask import Blueprint, current_app, request
 from pydantic import ValidationError
 
-from lare_common.auth_context import current_identity, require_roles
+from lare_common.auth_context import can_view_learner, current_identity, require_roles
 from lare_common.errors import BadRequest, Forbidden
 from lare_common.responses import created, ok
 
@@ -72,7 +72,7 @@ def twin(learner_id):
     """LMS Cognitive Twin skill profile. A student sees only their own; staff
     (trainers/admins) may view any learner's."""
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only view your own skill map.")
     with _db().session() as s:
         return ok(_svc().skill_profile(s, learner_id))
@@ -84,7 +84,7 @@ def coach(learner_id):
     """The learner's persistent AI study plan. Reuses the stored plan unless the
     profile changed or ?force=1 is passed (regenerate)."""
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only view your own coach.")
     force = request.args.get("force") in ("1", "true", "yes")
     with _db().session() as s:
@@ -96,7 +96,7 @@ def coach(learner_id):
 def coach_progress(learner_id):
     """Mark a plan day done/undone — persisted progress against the plan."""
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only update your own plan.")
     b = request.get_json(silent=True) or {}
     day = b.get("day")
@@ -136,7 +136,7 @@ def nudge(learner_id):
     """Send the learner their weakest area + plan via in-app + email (the coach
     nudge). A student may nudge themselves; staff may nudge any learner."""
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only nudge yourself.")
     with _db().session() as s:
         payload = _svc().nudge_payload(s, learner_id)
@@ -181,7 +181,7 @@ def career_readiness(learner_id):
     """Ranked career-role readiness for the learner. Students see their own;
     staff may view any."""
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only view your own readiness.")
     with _db().session() as s:
         return ok(_svc().career_readiness(s, learner_id))
@@ -230,7 +230,7 @@ def answer_world(run_id):
 @require_roles(*READ)
 def generate_lesson(learner_id):
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only generate your own lessons.")
     data = _parse(LessonIn, request.get_json(silent=True))
     with _db().session() as s:
@@ -251,7 +251,7 @@ def author_blocks():
 @require_roles(*READ)
 def list_lessons(learner_id):
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only view your own lessons.")
     with _db().session() as s:
         return ok(_svc().list_lessons(s, learner_id))
@@ -264,7 +264,7 @@ def list_lessons(learner_id):
 @require_roles(*READ)
 def mesh_overview(learner_id):
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only view your own mesh.")
     with _db().session() as s:
         return ok(_svc().mesh_overview(s, learner_id))
@@ -274,7 +274,7 @@ def mesh_overview(learner_id):
 @require_roles(*READ)
 def mesh_sessions(learner_id):
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only view your own sessions.")
     with _db().session() as s:
         return ok(_svc().my_teach_sessions(s, learner_id))
@@ -336,7 +336,7 @@ def drill_answer(drill_id):
 @require_roles(*READ)
 def get_wallet(learner_id):
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only view your own wallet.")
     with _db().session() as s:
         cred = _svc().get_wallet(s, learner_id)
@@ -347,7 +347,7 @@ def get_wallet(learner_id):
 @require_roles(*READ)
 def issue_wallet(learner_id):
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only issue your own wallet.")
     with _db().session() as s:
         return created(_svc().issue_wallet(s, learner_id))
@@ -357,7 +357,7 @@ def issue_wallet(learner_id):
 @require_roles(*READ)
 def revoke_wallet(learner_id):
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only revoke your own wallet.")
     with _db().session() as s:
         return ok(_svc().revoke_wallet(s, learner_id))
@@ -369,7 +369,7 @@ def export_wallet_pdf(learner_id):
     from flask import Response
     from lare_common.exports import to_pdf
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only export your own wallet.")
     with _db().session() as s:
         cred = _svc().get_wallet(s, learner_id)
@@ -396,7 +396,7 @@ def verify_wallet(verify_id):
 def review_queue(learner_id):
     """Skills due for a maintenance review (worst retention first)."""
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only view your own reviews.")
     with _db().session() as s:
         return ok(_svc().review_queue(s, learner_id))
@@ -408,7 +408,7 @@ def review_activity(learner_id):
     """Record real practice of a skill (e.g. answering an in-lesson check) so it
     enters/refreshes the learner's forgetting-curve review schedule."""
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only record your own activity.")
     b = request.get_json(silent=True) or {}
     skill = (b.get("skill") or "").strip()
@@ -426,7 +426,7 @@ def review_activity(learner_id):
 def do_review(learner_id):
     """Self-check outcome for a skill: 'good' (recalled) or 'rusty'. Reschedules."""
     ident = current_identity()
-    if not ident.has_role(*STAFF_LMS) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, STAFF_LMS, ident):
         raise Forbidden("You can only review your own skills.")
     b = request.get_json(silent=True) or {}
     skill = b.get("skill")

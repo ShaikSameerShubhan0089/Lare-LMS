@@ -77,9 +77,9 @@ def grant_badge():
 @bp.get("/lms/v1/gamification/<learner_id>")
 def game_state(learner_id):
     ident = current_identity()
-    # Students may read their own; staff read any.
-    if not ident.has_role(*WRITE) and not ident.has_role("college_admin") \
-            and ident.user_id != learner_id:
+    # Students read their own; staff read learners within their reach.
+    from lare_common.auth_context import can_view_learner
+    if not can_view_learner(learner_id, (*WRITE, "college_admin"), ident):
         from lare_common.errors import Forbidden
         raise Forbidden("Not permitted")
     with _db().session() as s:

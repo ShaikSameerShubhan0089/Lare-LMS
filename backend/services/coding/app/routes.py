@@ -4,7 +4,7 @@ from __future__ import annotations
 from flask import Blueprint, current_app, request
 from pydantic import ValidationError
 
-from lare_common.auth_context import current_identity, require_roles
+from lare_common.auth_context import can_view_learner, current_identity, require_roles
 from lare_common.errors import BadRequest, Forbidden
 from lare_common.responses import created, ok
 
@@ -99,8 +99,17 @@ def submit(sid):
 
 @bp.get("/drive/v1/coding/<sid>/result")
 def result(sid):
-    current_identity()
+    """The candidate's own result; LARE admins; recruiters of the candidate's drives."""
+    ident = current_identity()
     with _db().session() as s:
+        from .models import CodingSession
+        cs = s.get(CodingSession, sid)
+        owner = cs.candidate_id if cs else None
+        if owner != ident.user_id and not ident.has_role("super_admin", "company_admin"):
+            from lare_common.privacy import recruiter_scope
+            if not (ident.has_role("recruiter") and owner
+                    and owner in recruiter_scope(ident.user_id).get("candidates", ())):
+                raise Forbidden("Not permitted")
         return ok(_svc().result(s, sid))
 
 
@@ -151,7 +160,7 @@ def practice_skills(learner_id):
     """A learner's coding skill profile (per skill + per language). Students see
     only their own; staff may view any (used by the Twin east-west call)."""
     ident = current_identity()
-    if not ident.has_role(*PRACTICE_STAFF) and learner_id != ident.user_id:
+    if not can_view_learner(learner_id, PRACTICE_STAFF, ident):
         raise Forbidden("You can only view your own coding skills.")
     with _db().session() as s:
         return ok(_svc().practice_skills(s, learner_id))
@@ -326,5 +335,7 @@ def profiles_refresh():
 @bp.get("/lms/v1/practice/profiles/<user_id>")
 @require_roles(*PRACTICE_STAFF, "tpo", "faculty", "hod")
 def profiles_of(user_id):
+    if not can_view_learner(user_id, (*PRACTICE_STAFF, "tpo", "faculty", "hod")):
+        raise Forbidden("Not permitted")
     with _db().session() as s:
         return ok(_pt.profiles(s, user_id))

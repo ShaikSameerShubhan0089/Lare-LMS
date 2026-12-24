@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 import jwt
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from lare_common.errors import BadRequest, Conflict, Forbidden, NotFound
@@ -67,6 +67,7 @@ class FilesService:
 
     # ---------- pre-signed upload ----------
     def create_upload_url(self, s: Session, owner: str, data) -> dict:
+        data.mime = (data.mime or "").strip().lower()
         policy = POLICIES.get(data.purpose)
         if not policy:
             raise BadRequest("Unknown purpose", code="unknown_purpose")
@@ -126,14 +127,13 @@ class FilesService:
         return {"file_id": f.id, "status": f.status, "scan_result": f.scan_result}
 
     # ---------- download ----------
-    def create_download_url(self, s: Session, requester_roles, requester_id: str,
-                            file_id: str) -> dict:
+    def create_download_url(self, s: Session, ident, file_id: str) -> dict:
         f = s.get(FileObject, file_id)
         if not f or f.status == "deleted":
             raise NotFound("File not found", code="file_not_found")
         if f.status != "ready":
             raise Conflict("File not ready", code="file_not_ready")
-        self._authorize_read(f, requester_roles, requester_id)
+        self._authorize_read(s, f, ident)
         token = self._sign(f.id, "download", self.download_ttl)
         return {"download_url": f"/files/v1/download/{token}", "mime": f.mime,
                 "filename": f.filename}
@@ -146,11 +146,11 @@ class FilesService:
         return self.storage.get(f.bucket, f.object_key), f.mime, f.filename
 
     # ---------- meta / delete ----------
-    def meta(self, s: Session, requester_roles, requester_id: str, file_id: str) -> dict:
+    def meta(self, s: Session, ident, file_id: str) -> dict:
         f = s.get(FileObject, file_id)
         if not f or f.status == "deleted":
             raise NotFound("File not found", code="file_not_found")
-        self._authorize_read(f, requester_roles, requester_id)
+        self._authorize_read(s, f, ident)
         return self.out(f)
 
     def delete(self, s: Session, owner: str, file_id: str) -> dict:
@@ -169,18 +169,58 @@ class FilesService:
             raise Forbidden("Not the file owner")
         return f
 
-    def _authorize_read(self, f: FileObject, roles, requester_id: str) -> None:
-        if f.owner_user_id == requester_id:
+    # Staff roles that may open other people's files, each within its reach.
+    STAFF = {"super_admin", "company_admin", "recruiter", "trainer", "college_admin",
+             "principal", "dean", "tpo", "faculty", "hod"}
+
+    def _authorize_read(self, s: Session, f: FileObject, ident) -> None:
+        """The owner reads their file. LARE admins read any. Otherwise a file
+        that belongs to a LARE Learn student is open only to staff of that
+        student's college (within their department or classes), and one that
+        belongs to a LARE Hire candidate only to recruiters of a drive the
+        candidate registered for. Files owned by staff stay open to staff."""
+        if f.owner_user_id == ident.user_id or ident.has_role("super_admin", "company_admin"):
             return
-        # Staff roles may read others' files within scope (recruiter/admin/etc.).
-        staff = {"super_admin", "company_admin", "recruiter", "trainer", "college_admin",
-                 "faculty", "hod"}  # faculty/HoD open students' assignment files to grade
-        if roles and staff.intersection(roles):
-            return
-        raise Forbidden("Not permitted to access this file")
+        if not self.STAFF.intersection(ident.roles or []):
+            raise Forbidden("Not permitted to access this file")
+        kind, row = _owner_kind(s, f.owner_user_id)
+        recruiter = ident.has_role("recruiter")
+        if kind == "learner":
+            college_id, branch_id, cohort_id = row
+            if not recruiter and ident.scope.can_see(college_id=college_id, branch_id=branch_id,
+                                                      cohort_id=cohort_id, user_id=f.owner_user_id):
+                return
+            raise Forbidden("Not permitted to access this file")
+        if kind == "candidate":
+            from lare_common.privacy import recruiter_scope
+            if recruiter and f.owner_user_id in recruiter_scope(ident.user_id).get("candidates", ()):
+                return
+            raise Forbidden("Not permitted to access this file")
+        return  # a staff member's own upload (letterhead, content, activity files)
 
     @staticmethod
     def out(f: FileObject) -> dict:
         return {"id": f.id, "purpose": f.purpose, "mime": f.mime, "size": f.size,
                 "status": f.status, "scan_result": f.scan_result, "filename": f.filename,
                 "entity_type": f.entity_type, "entity_id": f.entity_id}
+
+
+def _owner_kind(s: Session, user_id: str) -> tuple[str | None, tuple | None]:
+    """("learner", (college, branch, class)) for a LARE Learn student,
+    ("candidate", None) for a LARE Hire candidate, else (None, None). Reads the
+    learner and candidate schemas of the same database; where they are not
+    reachable (local SQLite, one file per service) nothing is known."""
+    try:
+        with s.begin_nested():
+            row = s.execute(text("SELECT college_id, branch_id, cohort_id FROM learner.learners "
+                                 "WHERE user_id = :u LIMIT 1"), {"u": user_id}).first()
+        if row is not None:
+            return "learner", tuple(row)
+        with s.begin_nested():
+            hit = s.execute(text("SELECT 1 FROM candidate.candidates WHERE user_id = :u LIMIT 1"),
+                            {"u": user_id}).first()
+        if hit is not None:
+            return "candidate", None
+    except Exception:  # noqa: BLE001 — schema unavailable (dev/sqlite)
+        pass
+    return None, None

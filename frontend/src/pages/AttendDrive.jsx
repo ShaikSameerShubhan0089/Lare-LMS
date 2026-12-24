@@ -7,9 +7,10 @@ import { api, tokens } from "../lib/api.js";
 import { useAuth } from "../lib/auth.jsx";
 
 // Public, no-login entry point. A walk-in student registers for the active drive
-// and receives a Student ID — no emailed code. A returning student (same email)
-// must give the phone number they registered with, and signing back in needs
-// Student ID + that phone number. On success we store the issued session so the
+// and receives a Student ID — no emailed code. A returning student (same email
+// and phone), or one signing back in with Student ID + phone, also enters a
+// one-time code emailed to their registered address: those details alone can be
+// known to a classmate. On success we store the issued session so the
 // assessment flow just works.
 export default function AttendDrive() {
   const nav = useNavigate();
@@ -21,12 +22,18 @@ export default function AttendDrive() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState(null); // { student_id, drive, full_name }
+  const [codeStep, setCodeStep] = useState(null); // { email_hint, dev_code? } once a code was emailed
+  const [code, setCode] = useState("");
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  function switchMode(m) { setMode(m); setErr(""); }
+  function switchMode(m) { setMode(m); setErr(""); setCodeStep(null); setCode(""); }
 
   async function startSession(res) {
+    if (res?.code_required) {  // a returning walk-in: the emailed code comes next
+      setCodeStep(res); setCode(res.dev_code || "");
+      return;
+    }
     tokens.set(res);          // { access_token, refresh_token }
     await reload();           // become the student
     setDone(res);
@@ -40,7 +47,7 @@ export default function AttendDrive() {
     e.preventDefault();
     setBusy(true); setErr("");
     try {
-      await startSession(await api.attendDrive({ ...form, email: form.email.trim() }));
+      await startSession(await api.attendDrive({ ...form, email: form.email.trim(), code: codeStep ? code.trim() : undefined }));
     } catch (e2) {
       setErr(errText(e2, "Could not register — check your details."));
     } finally { setBusy(false); }
@@ -50,7 +57,7 @@ export default function AttendDrive() {
     e.preventDefault();
     setBusy(true); setErr("");
     try {
-      await startSession(await api.attendResume(studentId.trim(), resumePhone.trim()));
+      await startSession(await api.attendResume(studentId.trim(), resumePhone.trim(), codeStep ? code.trim() : undefined));
     } catch (e2) {
       setErr(errText(e2, "Student ID and phone number don't match our records."));
     } finally { setBusy(false); }
@@ -82,7 +89,7 @@ export default function AttendDrive() {
               </button>
             </div>
             <p className="mt-2 text-xs text-slate-500">
-              Save this ID — to sign back in, enter it with your phone number.
+              Save this ID — to sign back in, enter it with your phone number and the code we email you.
             </p>
           </div>
 
@@ -146,8 +153,20 @@ export default function AttendDrive() {
             <p className="text-xs text-slate-500">
               These details are used to run this drive, as set out in the <Link to="/hire/privacy" target="_blank" className="text-brand-600 hover:underline">LARE Hire privacy notice</Link>. You will be asked for your consent before the test starts.
             </p>
+            {codeStep && (
+              <Field label="Code from your email">
+                <Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)}
+                  placeholder="6-digit code" required autoFocus />
+                <p className="mt-1 text-xs text-slate-500">
+                  We sent it to {codeStep.email_hint || "your registered email"}. It works for 10 minutes.{" "}
+                  <button type="button" className="text-brand-600 hover:underline" onClick={() => { setCodeStep(null); setCode(""); }}>
+                    Send a new code
+                  </button>
+                </p>
+              </Field>
+            )}
             <Button type="submit" className="w-full" size="lg" disabled={busy}>
-              {busy ? "Please wait…" : <>Register &amp; get Student ID <ArrowRight size={18} /></>}
+              {busy ? "Please wait…" : codeStep ? <>Verify and continue <ArrowRight size={18} /></> : <>Register &amp; get Student ID <ArrowRight size={18} /></>}
             </Button>
           </form>
         ) : (
@@ -160,8 +179,20 @@ export default function AttendDrive() {
               <Input type="tel" inputMode="numeric" value={resumePhone} onChange={(e) => setResumePhone(e.target.value)}
                 placeholder="The number you registered with" required />
             </Field>
+            {codeStep && (
+              <Field label="Code from your email">
+                <Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)}
+                  placeholder="6-digit code" required autoFocus />
+                <p className="mt-1 text-xs text-slate-500">
+                  We sent it to {codeStep.email_hint || "your registered email"}. It works for 10 minutes.{" "}
+                  <button type="button" className="text-brand-600 hover:underline" onClick={() => { setCodeStep(null); setCode(""); }}>
+                    Send a new code
+                  </button>
+                </p>
+              </Field>
+            )}
             <Button type="submit" className="w-full" size="lg" disabled={busy}>
-              {busy ? "Please wait…" : <>Continue <ArrowRight size={18} /></>}
+              {busy ? "Please wait…" : codeStep ? <>Verify and continue <ArrowRight size={18} /></> : <>Continue <ArrowRight size={18} /></>}
             </Button>
           </form>
         )}

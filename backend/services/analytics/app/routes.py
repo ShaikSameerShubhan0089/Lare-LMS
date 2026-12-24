@@ -64,7 +64,15 @@ def ranking():
 @bp.get("/analytics/v1/scorecard/<learner_id>")
 @require_roles(*READ)
 def scorecard(learner_id):
+    """A LARE Learn student's scorecard: LARE admins, and staff of the student's
+    own college within their reach. Recruiters work in LARE Hire and never see
+    Learn records."""
+    from lare_common.auth_context import learner_in_scope
+    ident = current_identity()
     with _db().session() as s:
+        if not ident.has_role("super_admin", "company_admin") and (
+                ident.has_role("recruiter") or not learner_in_scope(s, learner_id, ident)):
+            raise Forbidden("Not permitted")
         return ok(_svc().scorecard(s, learner_id))
 
 
@@ -79,7 +87,11 @@ def drive_analytics(drive_id):
 @require_roles(*READ)
 def dashboard(role):
     with _db().session() as s:
-        return ok(_svc().dashboard(s, role))
+        out = _svc().dashboard(s, role)
+    # The cross-college ranking is for LARE admins only (as /colleges/ranking).
+    if not current_identity().has_role(*ADMIN):
+        out["top_colleges"] = []
+    return ok(out)
 
 
 @bp.post("/analytics/v1/reports/export")
@@ -124,3 +136,9 @@ def funnel(drive_id):
 def recruiters():
     with _db().session() as s:
         return ok(_svc().recruiter_performance(s))
+
+
+# Recruiters see only drives they created or are assigned to (DPDP).
+from lare_common import privacy as _privacy  # noqa: E402
+
+_privacy.install_recruiter_scope(bp, {"drive_id": "drive"})
