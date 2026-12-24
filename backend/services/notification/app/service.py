@@ -112,6 +112,20 @@ DEFAULT_EMAIL_TEMPLATES = [
      "We would be grateful if you could review the candidate's profile beforehand "
      "and share your feedback after the session.\n\n"
      "Thank you once again for your valuable time and support." + SIGNATURE),
+    # Privacy (DPDP Act): an erasure request refused by a LARE admin.
+    # Vars from Auth: {name, product, requested_on, reason, contact}.
+    ("privacy_erasure_refused", "Your request to erase your {product} data",
+     "Dear {name},\n\n"
+     "On {requested_on} you asked us to erase your personal data from {product}. "
+     "We have reviewed your request and cannot erase your data at this time, "
+     "for this reason:\n\n"
+     "    {reason}\n\n"
+     "Your account and data stay as they are. You can see this decision in "
+     "Settings \u2192 Privacy, and ask again once the reason no longer applies.\n\n"
+     "If you disagree, write to our Grievance Officer at {contact}, saying which "
+     "product you use and the email you sign in with. We reply within 7 working "
+     "days. If you are not satisfied with our answer, you can complain to the "
+     "Data Protection Board of India." + SIGNATURE),
     # Workshop & Event Management. Vars: {name, code, event, roll_no}.
     ("wem_claim_otp", "Your code to join {event}",
      "Dear {name},\n\n"
