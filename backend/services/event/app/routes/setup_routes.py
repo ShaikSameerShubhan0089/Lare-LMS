@@ -11,7 +11,7 @@ from ..core import get_event, iso
 from ..models import Event, EventSession
 from ..schemas import (
     AssetIn, ClaimStartIn, ClaimVerifyIn, CloneIn, ConfirmIn, CoordinatorsIn, DecisionIn, EventIn,
-    EventPatch, NameConfirmIn, NotListedIn, PhotoIn, RoleIn, RosterEditIn, RosterRowIn, RubricIn,
+    EventPatch, NameConfirmIn, NotListedIn, PhotoCaptionIn, PhotoIn, RoleIn, RosterEditIn, RosterRowIn, RubricIn,
     SessionPatch, SessionsIn, StaffIn, StaffPatch,
 )
 from ._common import P, body, bp, ctx, ctx_for, ident, optional_identity, parse, session
@@ -262,6 +262,13 @@ def add_photo(eid):
     data = parse(PhotoIn)
     with session() as s:
         return created(setup.add_photo(s, ctx(s, eid), data))
+
+
+@bp.patch(P + "/events/<eid>/photos/<pid>")
+def caption_photo(eid, pid):
+    data = parse(PhotoCaptionIn)
+    with session() as s:
+        return ok(setup.caption_photo(s, ctx(s, eid), pid, data.caption))
 
 
 @bp.delete(P + "/events/<eid>/photos/<pid>")

@@ -383,6 +383,10 @@ class PhotoIn(BaseModel):
     day_no: int | None = Field(default=None, ge=1, le=60)
 
 
+class PhotoCaptionIn(BaseModel):
+    caption: str | None = Field(default=None, max_length=255)
+
+
 class AttachmentIn(BaseModel):
     file_id: str
     name: str = Field(max_length=255)
