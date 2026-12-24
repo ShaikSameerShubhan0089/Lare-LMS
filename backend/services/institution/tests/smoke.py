@@ -13,7 +13,8 @@ from app.factory import build_app
 
 app = build_app()
 c = app.test_client()
-ADMIN = {"X-User-Id": "u-admin", "X-Roles": "company_admin", "X-Tenant-Id": "lare"}
+ADMIN = {"X-User-Id": "u-admin", "X-Roles": "company_admin", "X-Tenant-Id": "lare",
+         "X-Scope-Level": "platform"}  # the Gateway sends the token's scope
 STUDENT = {"X-User-Id": "u-stud", "X-Roles": "student"}
 fails = []
 

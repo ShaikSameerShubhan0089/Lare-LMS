@@ -9,6 +9,21 @@ from app.factory import build_app
 
 app = build_app()
 c = app.test_client()
+
+# Each service runs alone here, so the recruiter's drive scope (normally asked
+# of drive-core) is stubbed: these recruiters are assigned to every drive, and
+# "u-rec-other" to none.
+from lare_common import privacy as _privacy  # noqa: E402
+
+
+class _Every(set):
+    def __contains__(self, _):
+        return True
+
+
+_privacy.recruiter_scope = lambda uid, local=None: (
+    {"drives": set(), "candidates": set()} if uid == "u-rec-other"
+    else {"drives": _Every(), "candidates": _Every()})
 CO = {"X-User-Id": "u-co", "X-Roles": "company_admin"}
 IV1 = {"X-User-Id": "interviewer-1", "X-Roles": "recruiter"}
 IV2 = {"X-User-Id": "interviewer-2", "X-Roles": "recruiter"}

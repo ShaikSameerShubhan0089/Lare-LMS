@@ -9,6 +9,21 @@ from app.factory import build_app
 
 app = build_app()
 c = app.test_client()
+
+# Each service runs alone here, so the recruiter's drive scope (normally asked
+# of drive-core) is stubbed: these recruiters are assigned to every drive, and
+# "u-rec-other" to none.
+from lare_common import privacy as _privacy  # noqa: E402
+
+
+class _Every(set):
+    def __contains__(self, _):
+        return True
+
+
+_privacy.recruiter_scope = lambda uid, local=None: (
+    {"drives": set(), "candidates": set()} if uid == "u-rec-other"
+    else {"drives": _Every(), "candidates": _Every()})
 CO = {"X-User-Id": "u-co", "X-Roles": "company_admin"}
 REC = {"X-User-Id": "u-rec", "X-Roles": "recruiter"}
 STUD = {"X-User-Id": "u-stud", "X-Roles": "student"}
@@ -25,6 +40,11 @@ def show(label, r):
     print(json.dumps(b, indent=2)[:320])
     return b
 
+
+# a recruiter not assigned to the drive is refused (DPDP recruiter scoping)
+r = c.get(f"/drive/v1/results/{DRIVE}", headers={"X-User-Id": "u-rec-other", "X-Roles": "recruiter"})
+show("unassigned recruiter (expect 403)", r)
+if r.status_code != 403: fails.append("recruiter-scope")
 
 # compile: A selected, B shortlist (>=60), C fail (<60)
 r = c.post("/drive/v1/results/compile", headers=REC, json={

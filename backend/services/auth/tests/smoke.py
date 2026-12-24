@@ -105,8 +105,13 @@ admin_id = c.get("/auth/v1/me", headers=AH).get_json()["data"]["id"]
 r = c.post(f"/auth/v1/admin/users/{admin_id}/status", headers=CH, json={"status": "disabled"})
 show("company_admin suspends super admin (expect 403)", r)
 if r.status_code != 403: fails.append("suspend-sa")
+# a lesser role goes to someone else: managing yourself is refused like any
+# account with as much access as yours
+r = c.post("/auth/v1/admin/users", headers=AH, json={
+    "email": "trainer1@lare.dev", "password": "Passw0rd!x3"})
+tr_id = (r.get_json().get("data") or {}).get("id")
 r = c.post("/auth/v1/roles/assign", headers=CH, json={
-    "user_id": co_id, "role": "trainer", "college_id": "col-1"})
+    "user_id": tr_id, "role": "trainer", "college_id": "col-1"})
 show("company_admin assigns trainer (legit)", r)
 if r.status_code != 200: fails.append("assign-legit")
 
