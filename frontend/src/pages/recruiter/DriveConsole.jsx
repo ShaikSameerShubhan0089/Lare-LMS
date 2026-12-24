@@ -11,6 +11,7 @@ import { Card, Badge, Button, Field, Input } from "../../components/ui/primitive
 import { Loading } from "../../components/ui/states.jsx";
 import { useAsync } from "../../hooks/useAsync.js";
 import { api, withFallback } from "../../lib/api.js";
+import { useAuth } from "../../lib/auth.jsx";
 import ResultsTab from "./ResultsTab.jsx";
 import InterviewsTab from "./InterviewsTab.jsx";
 import RoundsTab from "./RoundsTab.jsx";
@@ -853,11 +854,71 @@ function ConfigureView({ d, id, onChange }) {
     <div className="grid gap-6">
       <Config d={d} id={id} onChange={onChange} />
       <EvaluationModelCard id={id} />
+      <RecruitersCard id={id} />
       <div className="grid lg:grid-cols-2 gap-6">
         <Eligibility id={id} />
         <Ppo id={id} />
       </div>
     </div>
+  );
+}
+
+/* Recruiters of this drive. A recruiter sees only the drives they are assigned
+   to (or created) and the candidates registered in them; LARE admins assign. */
+function RecruitersCard({ id }) {
+  const { user } = useAuth();
+  const admin = (user?.roles || []).some((r) => r === "super_admin" || r === "company_admin");
+  const [rows, setRows] = useState([]);
+  const [people, setPeople] = useState({});
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState([]);
+  const [err, setErr] = useState("");
+  const load = async () => setRows(await api.driveRecruiters(id).catch(() => []));
+  useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!admin) return;
+    api.adminUsers({ product: "hire", limit: 500 }).then((us) => {
+      const map = {};
+      (us || []).forEach((u) => { map[u.id] = u; });
+      setPeople(map);
+    }).catch(() => {});
+  }, [admin]);
+  const search = async () => {
+    const us = await api.adminUsers({ product: "hire", q }).catch(() => []);
+    setFound((us || []).filter((u) => (u.roles || []).includes("recruiter") && !rows.some((r) => r.user_id === u.id)));
+  };
+  const run = async (fn) => { setErr(""); try { await fn(); await load(); setFound([]); setQ(""); } catch (e) { setErr(e?.message || "Could not save"); } };
+  const label = (uid) => people[uid] ? `${people[uid].full_name || people[uid].email} · ${people[uid].email}` : uid;
+  return (
+    <Card className="p-6">
+      <h3 className="font-display font-semibold text-ink-900 flex items-center gap-2"><ShieldCheck size={18} className="text-teal-600" /> Recruiters of this drive</h3>
+      <p className="mt-1 text-sm text-slate-500">Only these recruiters see this drive and its candidates. LARE admins see every drive.</p>
+      <ul className="mt-4 divide-y divide-slate-100 text-sm">
+        {rows.map((r) => (
+          <li key={r.user_id} className="flex items-center justify-between py-2">
+            <span>{label(r.user_id)} {r.creator && <Badge tone="slate">created the drive</Badge>}</span>
+            {admin && !r.creator && <button type="button" className="text-rose-600 text-sm" onClick={() => run(() => api.removeDriveRecruiter(id, r.user_id))}>Remove</button>}
+          </li>
+        ))}
+        {!rows.length && <li className="py-2 text-slate-400">No recruiters yet.</li>}
+      </ul>
+      {admin && (
+        <div className="mt-4">
+          <div className="flex gap-2">
+            <Input placeholder="Find a recruiter by name or email" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} />
+            <Button size="sm" variant="secondary" onClick={search}><Search size={14} /> Find</Button>
+          </div>
+          {found.map((u) => (
+            <div key={u.id} className="mt-2 flex items-center justify-between rounded-md border border-slate-100 p-2 text-sm">
+              <span>{u.full_name || u.email} · {u.email}</span>
+              <Button size="sm" onClick={() => run(() => api.addDriveRecruiter(id, u.id))}><Plus size={14} /> Assign</Button>
+            </div>
+          ))}
+          {q && !found.length && <p className="mt-2 text-xs text-slate-400">Press Find to search recruiters (LARE Hire accounts with the recruiter role).</p>}
+        </div>
+      )}
+      {err && <p className="mt-2 text-sm text-rose-600">{err}</p>}
+    </Card>
   );
 }
 

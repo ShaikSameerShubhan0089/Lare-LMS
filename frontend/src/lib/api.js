@@ -167,6 +167,12 @@ export const api = {
   giveConsent: (body) => request("/auth/v1/me/consent", { method: "POST", body }),
   setConsentChoices: (choices) => request("/auth/v1/me/consent", { method: "PATCH", body: { choices } }),
   withdrawConsent: (reason) => request("/auth/v1/me/consent/withdraw", { method: "POST", body: { reason } }),
+  // Erasure (DPDP Act s.12): the person asks, a LARE admin approves or refuses.
+  myErasure: () => request("/auth/v1/me/erasure"),
+  requestErasure: (reason) => request("/auth/v1/me/erasure", { method: "POST", body: { reason } }),
+  cancelErasure: () => request("/auth/v1/me/erasure", { method: "DELETE" }),
+  erasureRequests: (status) => request(`/auth/v1/admin/erasure${status ? `?status=${encodeURIComponent(status)}` : ""}`),
+  decideErasure: (id, decision, note) => request(`/auth/v1/admin/erasure/${id}/decide`, { method: "POST", body: { decision, note } }),
 
   // ---- RBAC administration (roles & permissions) ----
   listRoles: () => request("/auth/v1/roles"),
@@ -475,6 +481,10 @@ export const api = {
     return request(`/auth/v1/admin/users${qs ? `?${qs}` : ""}`);
   },
   adminUser: (id) => request(`/auth/v1/admin/users/${id}`),
+  // Recruiters assigned to a drive: a recruiter sees only their drives' candidates.
+  driveRecruiters: (did) => request(`/drive/v1/drives/${did}/recruiters`),
+  addDriveRecruiter: (did, user_id) => request(`/drive/v1/drives/${did}/recruiters`, { method: "POST", body: { user_id } }),
+  removeDriveRecruiter: (did, uid) => request(`/drive/v1/drives/${did}/recruiters/${uid}`, { method: "DELETE" }),
   createUser: (body) => request("/auth/v1/admin/users", { method: "POST", body }),
   setUserStatus: (id, status) => request(`/auth/v1/admin/users/${id}/status`, { method: "POST", body: { status } }),
 

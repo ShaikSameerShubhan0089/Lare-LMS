@@ -183,6 +183,12 @@ class AuthService:
             # Hire and vice versa. The two products are separate accounts.
             extra={"product": getattr(user, "product", "learn")},
         )
+        # Last sign-in or token refresh: the retention job erases accounts idle
+        # past the privacy notice's limit.
+        try:
+            user.last_seen_at = _utcnow()
+        except Exception:  # noqa: BLE001
+            pass
         raw_refresh = random_token()
         rt = RefreshToken(
             id=new_id(),

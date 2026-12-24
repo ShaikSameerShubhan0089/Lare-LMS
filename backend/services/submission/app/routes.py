@@ -65,3 +65,21 @@ def latest(sid):
 def export(sid):
     with _db().session() as s:
         return ok(_svc().export(s, sid))
+
+
+# ---------- recruiters see only their drives' answers (DPDP) ----------
+from lare_common import privacy as _privacy  # noqa: E402
+from lare_common.service_client import ServiceClient as _SC  # noqa: E402
+
+
+def _session_owner(s, sid):
+    try:
+        r = _SC("drive-submission", default_roles=["super_admin"]).get(
+            "drive-exam", f"/drive/v1/internal/exam-sessions/{sid}/owner") or {}
+        d = r.get("data") or {}
+        return d.get("drive_id"), d.get("candidate_id")
+    except Exception:  # noqa: BLE001 — unknown: refuse
+        return None, None
+
+
+_privacy.install_recruiter_scope(bp, {"sid": _session_owner})

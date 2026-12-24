@@ -159,3 +159,16 @@ def decision(iid):
 def for_drive(drive_id):
     with _db().session() as s:
         return ok(_svc().for_drive(s, drive_id))
+
+
+# ---------- recruiters see only their drives' interviews (DPDP) ----------
+from lare_common import privacy as _privacy  # noqa: E402
+
+
+def _interview_owner(s, iid):
+    from .models import Interview
+    i = s.get(Interview, iid)
+    return (i.drive_id, i.candidate_id) if i else (None, None)
+
+
+_privacy.install_recruiter_scope(bp, {"iid": _interview_owner, "drive_id": "drive", "candidate_id": "candidate"})

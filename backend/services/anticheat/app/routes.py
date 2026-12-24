@@ -62,3 +62,17 @@ def summary(exam_session_id):
 def drive_report(drive_id):
     with _db().session() as s:
         return ok(_svc().drive_report(s, drive_id))
+
+
+# ---------- recruiters see only their drives' proctor logs (DPDP) ----------
+from lare_common import privacy as _privacy  # noqa: E402
+
+
+def _proctor_owner(s, esid):
+    from sqlalchemy import select
+    from .models import ProctorSession
+    p = s.execute(select(ProctorSession).where(ProctorSession.exam_session_id == esid)).scalar_one_or_none()
+    return (p.drive_id, p.candidate_id) if p else (None, None)
+
+
+_privacy.install_recruiter_scope(bp, {"exam_session_id": _proctor_owner, "drive_id": "drive"})

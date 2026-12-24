@@ -72,3 +72,11 @@ def stream_advice():
     data = _parse(PlanIn, request.get_json(silent=True))
     with _db().session() as s:
         return ok(_svc().stream_advice(s, ident.user_id, data.variables))
+
+
+# DPDP erasure: the auth service asks this service to erase a person's identifying data.
+from lare_common.privacy import register_eraser as _register_eraser  # noqa: E402
+
+from . import privacy_erase as _privacy_erase  # noqa: E402
+
+_register_eraser(bp, "/internal/privacy/erase", _privacy_erase.erase)

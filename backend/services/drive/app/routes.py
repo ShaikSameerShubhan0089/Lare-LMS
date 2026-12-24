@@ -283,7 +283,7 @@ def get_drive(did):
 
 # Delete a drive and all its data. Restricted to admins (not recruiters).
 @bp.delete("/drive/v1/drives/<did>")
-@require_roles(*MANAGE)
+@require_roles("super_admin", "company_admin")
 def delete_drive(did):
     with _db().session() as s:
         return ok(_svc().delete(s, did))
@@ -438,3 +438,91 @@ def exit_drive_access():
     with _db().session() as s:
         _svc().clear_access_session(s, current_identity().user_id)
         return ok({"cleared": True})
+
+
+# ---------- recruiters of a drive (DPDP: candidate data only to the drive's recruiters) ----------
+from lare_common import privacy as _privacy  # noqa: E402
+
+from . import recruiters as _rec  # noqa: E402
+
+ADMINS = ("super_admin", "company_admin")
+
+
+def _local_scope(uid):
+    with _db().session() as s:
+        return _rec.scope(s, uid)
+
+
+_privacy.install_recruiter_scope(bp, {"did": "drive", "drive_id": "drive", "candidate_id": "candidate",
+                                      "cid": _rec.access_code_drive}, local=_local_scope,
+                                 adding=("register",))
+
+
+def _visible_drive_ids():
+    """None = every drive; else the drive ids this recruiter may see."""
+    try:
+        ident = current_identity()
+    except Exception:  # noqa: BLE001
+        return None
+    if not _privacy.restricted(ident):
+        return None
+    return _privacy.recruiter_scope(ident.user_id, _local_scope)["drives"]
+
+
+@bp.after_request
+def _filter_lists(resp):
+    """Lists without a drive id in the path (drives, search, calendar, access
+    codes) show a recruiter only their own drives."""
+    if request.endpoint not in ("drive.list_drives", "drive.search", "drive.calendar",
+                                "drive.list_drive_access_codes") or resp.status_code != 200:
+        return resp
+    mine = _visible_drive_ids()
+    if mine is None:
+        return resp
+    import json
+    body = json.loads(resp.get_data() or b"{}")
+    rows = body.get("data")
+    if isinstance(rows, list):
+        def keep(x):
+            if not isinstance(x, dict):
+                return False
+            if x.get("type") not in (None, "drive") and "drive_id" not in x:
+                return True
+            return (x.get("drive_id") or x.get("id")) in mine
+        body["data"] = [x for x in rows if keep(x)]
+        resp.set_data(json.dumps(body))
+    return resp
+
+
+@bp.get("/drive/v1/drives/<did>/recruiters")
+@require_roles(*MANAGE)
+def drive_recruiters(did):
+    with _db().session() as s:
+        return ok(_rec.list_for(s, did))
+
+
+@bp.post("/drive/v1/drives/<did>/recruiters")
+@require_roles(*ADMINS)
+def add_drive_recruiter(did):
+    body = request.get_json(silent=True) or {}
+    with _db().session() as s:
+        out = _rec.add(s, did, (body.get("user_id") or "").strip(), current_identity().user_id)
+    _privacy.forget_scope(out["user_id"])
+    return created(out)
+
+
+@bp.delete("/drive/v1/drives/<did>/recruiters/<uid>")
+@require_roles(*ADMINS)
+def remove_drive_recruiter(did, uid):
+    with _db().session() as s:
+        out = _rec.remove(s, did, uid)
+    _privacy.forget_scope(uid)
+    return ok(out)
+
+
+@bp.get("/drive/v1/internal/recruiter-scope/<uid>")
+def internal_recruiter_scope(uid):
+    from lare_common.privacy import _require_internal
+    _require_internal()
+    with _db().session() as s:
+        return ok(_rec.scope(s, uid))

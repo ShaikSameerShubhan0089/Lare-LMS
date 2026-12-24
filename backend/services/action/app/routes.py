@@ -67,3 +67,16 @@ def resolve(aid):
         status = "resolved"
     with _db().session() as s:
         return ok(_svc().resolve(s, aid, ident.user_id, status=status))
+
+
+# ---------- recruiters see only their drives' actions (DPDP) ----------
+from lare_common import privacy as _privacy  # noqa: E402
+
+
+def _action_drive(s, aid):
+    from .models import Action
+    a = s.get(Action, aid)
+    return (a.drive_id if a else None), None
+
+
+_privacy.install_recruiter_scope(bp, {"did": "drive", "aid": _action_drive, "drive_id": "drive"})

@@ -104,3 +104,19 @@ def candidate_ledger(cid):
     drive_id = request.args.get("drive_id")
     with _db().session() as s:
         return ok(_svc().candidate(s, cid, drive_id=drive_id))
+
+
+# ---------- recruiters see only their drives' evidence (DPDP) ----------
+from lare_common import privacy as _privacy  # noqa: E402
+
+
+def _evidence_ref(s, cid):
+    """<cid> is a conflict id on /conflicts/<cid>/resolve, else a candidate id."""
+    from .models import EvidenceConflict
+    c = s.get(EvidenceConflict, cid)
+    if c:
+        return c.drive_id, None
+    return None, cid
+
+
+_privacy.install_recruiter_scope(bp, {"cid": _evidence_ref, "drive_id": "drive", "candidate_id": "candidate"})

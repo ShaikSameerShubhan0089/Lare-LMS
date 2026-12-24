@@ -883,3 +883,11 @@ def ax_writing():
 def ax_writing_history():
     with _db().session() as s:
         return ok(_ax.writing_history(s, current_identity()))
+
+
+# DPDP erasure: the auth service asks this service to erase a person's identifying data.
+from lare_common.privacy import register_eraser as _register_eraser  # noqa: E402
+
+from . import privacy_erase as _privacy_erase  # noqa: E402
+
+_register_eraser(bp, "/internal/privacy/erase", _privacy_erase.erase)

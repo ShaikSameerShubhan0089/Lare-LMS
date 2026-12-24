@@ -207,3 +207,43 @@ def force_submit(sid):
         snap = _submission_snapshot(s, sid) if was_active else None
     _publish_submitted(snap, reason=body.get("reason", "anticheat"))
     return ok(result)
+
+
+# ---------- recruiters see only their drives' exams (DPDP) ----------
+from lare_common import privacy as _privacy  # noqa: E402
+
+
+def _exam_drive(s, eid):
+    from .models import Exam
+    e = s.get(Exam, eid)
+    return (e.drive_id if e else None), None
+
+
+def _session_drive(s, sid):
+    from .models import Exam, ExamSession
+    es = s.get(ExamSession, sid)
+    if not es:
+        return None, None
+    e = s.get(Exam, es.exam_id)
+    return (e.drive_id if e else None), es.candidate_id
+
+
+_privacy.install_recruiter_scope(bp, {"eid": _exam_drive, "exam_id": _exam_drive, "sid": _session_drive,
+                                      "drive_id": "drive"})
+_privacy.install_list_filter(bp, {"exam.list_exams": ("drive", "drive_id")})
+
+
+@bp.get("/drive/v1/internal/exam-sessions/<sid>/owner")
+def internal_session_owner(sid):
+    """For other services' recruiter checks: the drive and candidate of an exam session."""
+    _privacy._require_internal()
+    with _db().session() as s:
+        d, c = _session_drive(s, sid)
+        return ok({"drive_id": d, "candidate_id": c})
+
+
+@bp.get("/drive/v1/internal/exams/<eid>/drive")
+def internal_exam_drive(eid):
+    _privacy._require_internal()
+    with _db().session() as s:
+        return ok({"drive_id": _exam_drive(s, eid)[0]})
