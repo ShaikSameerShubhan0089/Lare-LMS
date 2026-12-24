@@ -392,6 +392,9 @@ function PhotoStrip({ ev, section, dayNo, label, photos, canAdd, canDelete, onCh
     }
   }, { onDone: onChange });
   const remove = (p) => run(() => wem.del(`/events/${ev.id}/photos/${p.id}`), { onDone: onChange });
+  // The caption prints under the photo in the file; saved when the box loses focus.
+  const caption = (p, text) => (text || "") !== (p.caption || "") &&
+    run(() => wem.patch(`/events/${ev.id}/photos/${p.id}`, { caption: text }), { ok: "Caption saved", onDone: onChange });
   return (
     <div className="mb-3">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -403,12 +406,16 @@ function PhotoStrip({ ev, section, dayNo, label, photos, canAdd, canDelete, onCh
           </label>
         )}
       </div>
-      {photos.length === 0 ? <p className="text-sm text-slate-400 mb-2">None yet. PNG or JPEG, up to 3 MB each.</p> : (
+      {photos.length === 0 ? <p className="text-sm text-slate-400 mb-2">None yet. PNG or JPEG, up to 3 MB each. These photos go only into this event's file.</p> : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 mb-2">
           {photos.map((p) => (
             <figure key={p.id} className="relative min-w-0">
               <img src={p.data_url} alt={p.caption || label} className="rounded-md w-full aspect-video object-cover bg-slate-100" />
               {canDelete && <button type="button" aria-label="Delete photo" className="absolute top-1 right-1 bg-white/80 rounded p-1" onClick={() => window.confirm("Delete this photo?") && remove(p)}><Trash2 size={12} /></button>}
+              <input key={p.caption || ""} defaultValue={p.caption || ""} maxLength={255} placeholder="Caption" aria-label="Photo caption"
+                     disabled={!canAdd} onBlur={(e) => caption(p, e.target.value.trim())}
+                     onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                     className="mt-1 w-full rounded-md border border-slate-200 bg-surface px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-brand-500" />
             </figure>
           ))}
         </div>

@@ -907,6 +907,17 @@ def list_photos(s: Session, c: Ctx) -> list[dict]:
             for p in s.execute(select(EventPhoto).where(EventPhoto.event_id == c.event.id)).scalars()]
 
 
+def caption_photo(s: Session, c: Ctx, photo_id: str, caption: str | None) -> dict:
+    """The caption printed under the photo in the activity file."""
+    p = s.get(EventPhoto, photo_id)
+    if not p or p.event_id != c.event.id:
+        raise NotFound("Photo not found", code="PHOTO_NOT_FOUND")
+    if not (p.uploaded_by == c.user_id and c.is_staff):
+        c.require("admin", "event_coordinator", "hod")
+    p.caption = (caption or "").strip() or None
+    return {"id": p.id, "caption": p.caption, "section": p.section, "day_no": p.day_no}
+
+
 def delete_photo(s: Session, c: Ctx, photo_id: str) -> None:
     p = s.get(EventPhoto, photo_id)
     if not (p and p.uploaded_by == c.user_id and c.is_staff):

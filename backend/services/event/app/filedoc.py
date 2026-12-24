@@ -291,10 +291,15 @@ class PdfFile:
         ih = cw * 0.72
         for i in range(0, len(photos), 2):
             pair = photos[i:i + 2]
-            caps = [c for _, c in pair if c]
-            cap = caps[0] if caps and all(c == caps[0] for c in caps) else " / ".join(caps)
-            cap_lines = _wrap_plain(cap, 10, total - 20, "F2") if cap else []
-            hgt = ih + 8 + (len(cap_lines) * 13 + 10 if cap_lines else 0)
+            caps = [c for _, c in pair]
+            shared = any(caps) and (len(set(caps)) == 1 or len(pair) == 1)
+            if shared:
+                cells = [_wrap_plain(caps[0], 10, total - 20, "F2")]
+            else:
+                cells = [_wrap_plain(c, 10, cw - 16, "F2") if c else [] for c in caps]
+            nl = max((len(x) for x in cells), default=0)
+            ch = nl * 13 + 10 if nl else 0
+            hgt = ih + 8 + ch
             self.need(hgt + 4)
             top = self.y
             for j, (data, _) in enumerate(pair):
@@ -305,13 +310,14 @@ class PdfFile:
                 self.pdf.rect(x, top - ih - 8, cw, ih + 8, stroke=(0.1, 0.1, 0.1), lw=0.7)
             if len(pair) == 1:
                 self.pdf.rect(M + cw, top - ih - 8, cw, ih + 8, stroke=(0.1, 0.1, 0.1), lw=0.7)
-            if cap_lines:
-                ch = len(cap_lines) * 13 + 10
-                self.pdf.rect(M, top - ih - 8 - ch, total, ch, stroke=(0.1, 0.1, 0.1), lw=0.7)
-                yy = top - ih - 8 - 15
-                for ln in cap_lines:
-                    self.pdf.text(W / 2, yy, ln, 10, "F2", "center", INK)
-                    yy -= 13
+            if ch:
+                spans = [(M, total)] if shared else [(M + j * cw, cw) for j in range(len(pair))]
+                for (x0, wd), lines in zip(spans, cells):
+                    self.pdf.rect(x0, top - ih - 8 - ch, wd, ch, stroke=(0.1, 0.1, 0.1), lw=0.7)
+                    yy = top - ih - 8 - 15
+                    for ln in lines:
+                        self.pdf.text(x0 + wd / 2, yy, ln, 10, "F2", "center", INK)
+                        yy -= 13
             self.y = top - hgt
         self.y -= 14
 
@@ -651,10 +657,11 @@ def to_docx(head: Head, blocks: list[tuple], title: str) -> bytes:
                 if len(pair) == 1:
                     cells += _cell("", half)
                 trs.append(_tr(cells))
-                caps = [c for _, c in pair if c]
-                cap = caps[0] if caps and all(c == caps[0] for c in caps) else " / ".join(caps)
-                if cap:
-                    trs.append(_tr(_cell(_p(_run(cap, bold=True, size=10), "center", after=0), TW, span=2)))
+                caps = [c for _, c in pair]
+                if any(caps) and (len(set(caps)) == 1 or len(pair) == 1):
+                    trs.append(_tr(_cell(_p(_run(caps[0], bold=True, size=10), "center", after=0), TW, span=2)))
+                elif any(caps):
+                    trs.append(_tr("".join(_cell(_p(_run(c, bold=True, size=10), "center", after=0), half) for c in caps)))
             body.append(_table(trs, [half, half]))
             body.append(_p("", after=160))
         elif k == "image":
