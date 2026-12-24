@@ -143,6 +143,9 @@ export default function AttendDrive() {
               <Input value={form.roll_number} onChange={set("roll_number")} placeholder="e.g. 21CS045" required />
               <p className="mt-1 text-xs text-slate-400">Letters and digits only — no spaces or symbols.</p>
             </Field>
+            <p className="text-xs text-slate-500">
+              These details are used to run this drive, as set out in the <Link to="/hire/privacy" target="_blank" className="text-brand-600 hover:underline">LARE Hire privacy notice</Link>. You will be asked for your consent before the test starts.
+            </p>
             <Button type="submit" className="w-full" size="lg" disabled={busy}>
               {busy ? "Please wait…" : <>Register &amp; get Student ID <ArrowRight size={18} /></>}
             </Button>

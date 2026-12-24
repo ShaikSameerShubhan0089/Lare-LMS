@@ -13,6 +13,10 @@ const ProgrammePage = lazy(() => SitePages().then((m) => ({ default: m.Programme
 const AboutPage = lazy(() => SitePages().then((m) => ({ default: m.AboutPage })));
 const LeadershipPage = lazy(() => SitePages().then((m) => ({ default: m.LeadershipPage })));
 const LeaderProfilePage = lazy(() => SitePages().then((m) => ({ default: m.LeaderProfilePage })));
+const PrivacyPages = () => import("./pages/site/Privacy.jsx");
+const LearnPrivacyPage = lazy(() => PrivacyPages().then((m) => ({ default: m.LearnPrivacyPage })));
+const HirePrivacyPage = lazy(() => PrivacyPages().then((m) => ({ default: m.HirePrivacyPage })));
+const ConsentGate = lazy(() => import("./pages/Consent.jsx"));
 const Register = lazy(() => import("./pages/Register.jsx"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword.jsx"));
 const AttendDrive = lazy(() => import("./pages/AttendDrive.jsx"));
@@ -117,6 +121,10 @@ function Protected({ children, product, bare, roles, skipGate }) {
     const next = encodeURIComponent(loc.pathname + loc.search);
     return <Navigate to={`${product === "drive" ? "/hire/login" : "/learn/login"}?next=${next}`} replace />;
   }
+  // Privacy notice consent (DPDP Act): a student or candidate accepts the
+  // current notice of their product before anything else. Staff are exempt.
+  if (user.consent?.required && !user.consent.accepted)
+    return <ConsentGate product={product === "drive" ? "drive" : "lms"} />;
   if (roles?.length && !(user.roles || []).some((r) => roles.includes(r)))
     return <Navigate to={product === "lms" ? "/lms" : "/drive"} replace />;
   // LMS Access Gate — a student must present their class Access ID this session
@@ -225,6 +233,8 @@ export default function App() {
       <Route path="/about" element={<AboutPage />} />
       <Route path="/leadership" element={<LeadershipPage />} />
       <Route path="/leadership/:slug" element={<LeaderProfilePage />} />
+      <Route path="/privacy" element={<LearnPrivacyPage />} />
+      <Route path="/hire/privacy" element={<HirePrivacyPage />} />
       {/* Separate logins per product (separate accounts). /login & /register keep
           working as the Learn defaults. */}
       <Route path="/login" element={<Login product="learn" />} />

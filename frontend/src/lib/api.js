@@ -162,6 +162,11 @@ export const api = {
   logout: (refresh_token) =>
     request("/auth/v1/logout", { method: "POST", auth: false, body: { refresh_token } }),
   me: () => request("/auth/v1/me"),
+  // Privacy notice consent (DPDP Act): students and candidates, per product.
+  consent: () => request("/auth/v1/me/consent"),
+  giveConsent: (body) => request("/auth/v1/me/consent", { method: "POST", body }),
+  setConsentChoices: (choices) => request("/auth/v1/me/consent", { method: "PATCH", body: { choices } }),
+  withdrawConsent: (reason) => request("/auth/v1/me/consent/withdraw", { method: "POST", body: { reason } }),
 
   // ---- RBAC administration (roles & permissions) ----
   listRoles: () => request("/auth/v1/roles"),

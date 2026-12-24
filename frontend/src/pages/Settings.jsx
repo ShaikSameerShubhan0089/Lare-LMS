@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Bell, Mail, ShieldCheck, MailCheck, CheckCircle2 } from "lucide-react";
+import { Bell, Mail, ShieldCheck, MailCheck, CheckCircle2, Lock } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Card, Badge, Button } from "../components/ui/primitives.jsx";
 import { PageHeader } from "../components/ui/states.jsx";
 import { useAuth } from "../lib/auth.jsx";
@@ -86,8 +87,42 @@ export default function Settings() {
             </div>
           </div>
         </Card>
+        <PrivacyCard />
       </div>
     </div>
+  );
+}
+
+// Privacy notice consent: what was agreed, the notice, and withdrawing it.
+function PrivacyCard() {
+  const { user, reload } = useAuth();
+  const st = user?.consent;
+  const [busy, setBusy] = useState(false);
+  if (!st?.required) return null;
+  const c = st.consent;
+  const path = st.product === "hire" ? "/hire/privacy" : "/privacy";
+  async function withdraw() {
+    const reason = window.prompt("Withdraw your consent? You will not be able to use the platform until you agree again. To have your data erased as well, write to the contact in the notice.\n\nReason (optional):");
+    if (reason === null) return;
+    setBusy(true);
+    try { await api.withdrawConsent(reason); await reload(); } finally { setBusy(false); }
+  }
+  return (
+    <Card className="p-6">
+      <h2 className="font-display font-semibold text-ink-900 mb-4 flex items-center gap-2">
+        <Lock size={18} className="text-brand-500" /> Privacy
+      </h2>
+      <div className="space-y-3 text-sm">
+        <Row label="Notice" value={<Link to={path} target="_blank" className="text-brand-600 hover:underline">Read the privacy notice</Link>} />
+        <Row label="You agreed" value={c?.accepted_at ? new Date(c.accepted_at).toLocaleString() : "—"} />
+        <Row label="Version" value={c?.version || "—"} />
+        {c && !c.adult && <Row label="Consent given by" value={`${c.guardian_name || "parent / guardian"}${c.guardian_relation ? ` (${c.guardian_relation})` : ""}`} />}
+        <div className="flex items-center justify-between p-3 rounded-md border border-slate-100">
+          <span className="text-slate-500">Withdraw consent</span>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={withdraw}>Withdraw</Button>
+        </div>
+      </div>
+    </Card>
   );
 }
 
