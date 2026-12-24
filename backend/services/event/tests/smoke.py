@@ -21,7 +21,9 @@ from app.factory import build_app  # noqa: E402
 
 SENT = []
 clients.send_email = lambda to, key, v: SENT.append((to, key, v)) or True
-clients.ensure_staff_account = lambda email, name, role, college: "user-" + email.split("@")[0]
+clients.ensure_staff_account = lambda email, name, role, college, **k: "user-" + email.split("@")[0]
+clients.sync_staff_role = lambda *a, **k: None
+clients.college_branches = lambda college: None
 clients.set_account_status = lambda uid, status: None
 clients.student_session = lambda email, name: {"user_id": "u-" + email.split("@")[0],
                                                "access_token": "a", "refresh_token": "r"}

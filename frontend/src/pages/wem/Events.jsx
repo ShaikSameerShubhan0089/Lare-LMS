@@ -23,6 +23,7 @@ export default function Events() {
   const canCreate = isPlatform || mine.some((c) => c.types.length);
   const isHead = mine.some((c) => c.head);
   const isIqac = mine.some((c) => c.iqac);
+  const isHod = !isHead && mine.some((c) => c.hod);
 
   return (
     <div>
@@ -32,7 +33,7 @@ export default function Events() {
         right={
           <div className="flex gap-2">
             {(isHead || isIqac || isPlatform) && <Link to="/wem/iqac"><Button variant="secondary" size="sm"><ClipboardCheck size={14} /> {isHead || isPlatform ? "Approvals & IQAC files" : "IQAC files"}</Button></Link>}
-            {(isPlatform || isHead) && <Link to="/wem/staff"><Button variant="secondary" size="sm">College staff</Button></Link>}
+            {(isPlatform || isHead || isHod) && <Link to="/wem/staff"><Button variant="secondary" size="sm">{isHod && !isPlatform ? "Department staff" : "College staff"}</Button></Link>}
             {user?.roles?.includes("super_admin") && <Link to="/wem/signatures"><Button variant="secondary" size="sm">Signatures</Button></Link>}
             {canCreate && <Button size="sm" onClick={() => setCreating((v) => !v)}><Plus size={16} /> New activity</Button>}
           </div>

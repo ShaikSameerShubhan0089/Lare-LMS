@@ -552,26 +552,101 @@ def remove_role(s: Session, c: Ctx, role_id: str) -> None:
 def staff_out(st: CollegeStaff, full: bool = True) -> dict:
     return {"id": st.id, "user_id": st.user_id, "college_id": st.college_id, "full_name": st.full_name,
             "college_email": st.college_email if full else None, "phone": st.phone if full else None,
-            "department": st.department, "designation": st.designation, "is_hod": st.is_hod,
-            "cells": list(st.cells or []), "is_iqac": bool(st.is_iqac), "status": st.status}
+            "department": st.department, "branch_id": st.branch_id, "designation": st.designation,
+            "is_hod": st.is_hod, "cells": list(st.cells or []), "is_iqac": bool(st.is_iqac), "status": st.status}
 
 
-def _require_platform(platform_roles: list[str], college_ids=None, college_id: str | None = None) -> None:
-    """LARE admins manage every college's staff; the Principal, Dean and college
-    admin manage their own college's staff, HODs, cells and IQAC coordinator."""
+# Who manages the staff directory:
+#   * LARE admins: every college;
+#   * the Principal, Dean and college admin: their own college, including who is
+#     HOD, which cells each person chairs and the IQAC coordinator;
+#   * an HOD: the faculty of their own department only (add, edit, deactivate);
+#     appointing HODs, cell chairpersons and the IQAC coordinator stays with the heads.
+HEADS_ONLY = "Only the Principal, Dean or college admin appoint HODs, cell chairpersons and the IQAC coordinator"
+
+
+def _dept_key(text: str | None, branches: list[dict] | None) -> str:
+    """One key per department, whether it was written as its code or its name."""
+    t = (text or "").strip().lower()
+    for b in branches or []:
+        if t and t in {(b.get("code") or "").strip().lower(), (b.get("name") or "").strip().lower()}:
+            return b["id"]
+    return t
+
+
+def _resolve_department(text: str | None, branches: list[dict] | None) -> tuple[str | None, str | None]:
+    """(department label, branch id) for a department as typed. The label is the
+    department's code so that events, HOD reach and the directory agree."""
+    t = (text or "").strip()
+    if not t:
+        return None, None
+    if branches is None:  # institution records not readable: keep it as typed
+        return t, None
+    for b in branches:
+        if t.lower() in {(b.get("code") or "").strip().lower(), (b.get("name") or "").strip().lower()}:
+            return (b.get("code") or b.get("name")), b["id"]
+    if not branches:  # the college has not set up its departments yet
+        return t, None
+    raise BadRequest(f"Unknown department '{t}'. Use one of: {', '.join(b.get('code') or b.get('name') for b in branches)}",
+                     code="UNKNOWN_DEPARTMENT", details={"departments": [b.get("code") or b.get("name") for b in branches]})
+
+
+def staff_scope(s: Session, user_id: str, platform_roles: list[str], college_id: str, college_ids=None,
+                branch_ids=None, branches: list[dict] | None | bool = False) -> dict | None:
+    """{"head": True} for LARE admins and the college's heads, {"head": False,
+    "departments": [...], "keys": {...}} for an HOD, else None. An HOD's
+    departments come from the staff directory and from their sign-in role's
+    department binding."""
     from .core import HEAD_ROLES
-    if PLATFORM_ADMIN.intersection(platform_roles or []):
-        return
-    if college_id and college_id in (college_ids or []) and HEAD_ROLES.intersection(platform_roles or []):
-        return
-    raise Forbidden("Only the Principal, Dean or college admin manage the college staff", code="FORBIDDEN_ROLE")
+    roles = set(platform_roles or [])
+    if PLATFORM_ADMIN & roles:
+        return {"head": True}
+    if college_id not in (college_ids or []):
+        return None
+    if HEAD_ROLES & roles:
+        return {"head": True}
+    mine = [st.department for st in s.execute(select(CollegeStaff).where(
+        CollegeStaff.user_id == user_id, CollegeStaff.college_id == college_id,
+        CollegeStaff.is_hod.is_(True), CollegeStaff.status != "deactivated")).scalars() if st.department]
+    if "hod" not in roles and not mine:
+        return None
+    if branches is False:
+        branches = clients.college_branches(college_id)
+    for b in branches or []:
+        if "hod" in roles and b["id"] in (branch_ids or []):
+            mine.append(b.get("code") or b.get("name"))
+    depts = list(dict.fromkeys(mine))
+    if not depts:
+        return None
+    return {"head": False, "departments": depts, "keys": {_dept_key(d, branches) for d in depts},
+            "branches": branches}
 
 
-def list_staff(s: Session, platform_roles: list[str], college_id: str, user_id: str, college_ids=None) -> list[dict]:
-    from .core import HEAD_ROLES
-    is_admin = bool(PLATFORM_ADMIN.intersection(platform_roles or [])) or (
-        college_id in (college_ids or []) and bool(HEAD_ROLES.intersection(platform_roles or [])))
-    if not is_admin:
+def staff_scope_out(s: Session, user_id: str, platform_roles: list[str], college_id: str, college_ids=None,
+                    branch_ids=None) -> dict:
+    """What the caller may do in the staff directory, and the college's departments."""
+    branches = clients.college_branches(college_id)
+    sc = staff_scope(s, user_id, platform_roles, college_id, college_ids, branch_ids, branches)
+    if not sc:
+        raise Forbidden("Only the Principal, Dean, college admin or an HOD manage the college staff", code="FORBIDDEN_ROLE")
+    depts = [{"id": b["id"], "code": b.get("code"), "name": b.get("name")} for b in branches or []]
+    if not sc["head"]:
+        depts = [d for d in depts if d["id"] in sc["keys"]] or [{"id": None, "code": x, "name": x} for x in sc["departments"]]
+    return {"head": sc["head"], "departments": depts}
+
+
+def _require_scope(s, user_id, platform_roles, college_id, college_ids, branch_ids) -> dict:
+    sc = staff_scope(s, user_id, platform_roles, college_id, college_ids, branch_ids)
+    if not sc:
+        raise Forbidden("Only the Principal, Dean, college admin or an HOD (for their own department) "
+                        "manage the college staff", code="FORBIDDEN_ROLE")
+    return sc
+
+
+def list_staff(s: Session, platform_roles: list[str], college_id: str, user_id: str, college_ids=None,
+               branch_ids=None) -> list[dict]:
+    sc = staff_scope(s, user_id, platform_roles, college_id, college_ids, branch_ids)
+    if not sc:
         # Event admins (not platform) can see staff of colleges where they run events.
         mine = s.execute(select(EventRole.id).join(Event, Event.id == EventRole.event_id).where(
             EventRole.user_id == user_id, EventRole.role == "admin",
@@ -580,12 +655,23 @@ def list_staff(s: Session, platform_roles: list[str], college_id: str, user_id: 
             raise Forbidden("Not permitted", code="FORBIDDEN_ROLE")
     rows = s.execute(select(CollegeStaff).where(CollegeStaff.college_id == college_id)
                      .order_by(CollegeStaff.full_name)).scalars()
-    return [staff_out(x, full=is_admin) for x in rows]
+    if sc and sc["head"]:
+        return [staff_out(x) for x in rows]
+    # An HOD sees everyone (to pick coordinators), contact details only for their department.
+    keys = sc["keys"] if sc else set()
+    out = []
+    for x in rows:
+        own = _dept_key(x.department, sc["branches"] if sc else None) in keys
+        out.append({**staff_out(x, full=own), "can_edit": own and not x.is_hod})
+    return out
 
 
 def add_staff(s: Session, actor: str, platform_roles: list[str], college_id: str,
-              rows: list, college_name: str | None = None, college_ids=None) -> dict:
-    _require_platform(platform_roles, college_ids, college_id)
+              rows: list, college_name: str | None = None, college_ids=None, branch_ids=None) -> dict:
+    sc = _require_scope(s, actor, platform_roles, college_id, college_ids, branch_ids)
+    branches = sc.get("branches", False)
+    if branches is False:
+        branches = clients.college_branches(college_id)
     made, errors = [], []
     seen = set()
     for i, row in enumerate(rows, start=1):
@@ -597,17 +683,36 @@ def add_staff(s: Session, actor: str, platform_roles: list[str], college_id: str
             errors.append({"row": i, "error": "duplicate email in file"})
             continue
         seen.add(email)
+        dept = row.department
+        if not sc["head"]:
+            if row.is_hod or row.is_iqac or row.cells:
+                errors.append({"row": i, "error": HEADS_ONLY, "email": email})
+                continue
+            if not (dept or "").strip() and len(sc["departments"]) == 1:
+                dept = sc["departments"][0]
+        try:
+            dept, branch_id = _resolve_department(dept, branches)
+        except BadRequest as e:
+            errors.append({"row": i, "error": e.message, "email": email})
+            continue
+        if not sc["head"] and _dept_key(dept, branches) not in sc["keys"]:
+            errors.append({"row": i, "error": f"An HOD adds staff to their own department only ({', '.join(sc['departments'])})",
+                           "email": email})
+            continue
+        if row.is_hod and not dept:
+            errors.append({"row": i, "error": "An HOD needs a department", "email": email})
+            continue
         st = s.execute(select(CollegeStaff).where(CollegeStaff.college_id == college_id,
                                                   CollegeStaff.college_email == email)).scalar_one_or_none()
         if st:
             errors.append({"row": i, "error": "already added", "email": email})
             continue
         st = CollegeStaff(college_id=college_id, full_name=row.full_name.strip(), college_email=email,
-                          phone=row.phone, department=(row.department or "").strip() or None,
+                          phone=row.phone, department=dept, branch_id=branch_id,
                           designation=row.designation, is_hod=row.is_hod, status="invited",
                           cells=_clean_cells(getattr(row, "cells", None)), is_iqac=bool(getattr(row, "is_iqac", False)))
         st.user_id = clients.ensure_staff_account(email, st.full_name, "hod" if st.is_hod else "faculty",
-                                                  college_id)
+                                                  college_id, branch_id=branch_id)
         s.add(st)
         s.flush()
         if st.user_id:
@@ -649,18 +754,35 @@ def _clean_cells(cells) -> list[str]:
     return list(dict.fromkeys(cells))
 
 
-def update_staff(s: Session, actor: str, platform_roles: list[str], staff_id: str, data, college_ids=None) -> dict:
+def update_staff(s: Session, actor: str, platform_roles: list[str], staff_id: str, data, college_ids=None,
+                 branch_ids=None) -> dict:
     st = s.get(CollegeStaff, staff_id)
     if not st:
         raise NotFound("Staff not found", code="STAFF_NOT_FOUND")
-    _require_platform(platform_roles, college_ids, st.college_id)
+    sc = _require_scope(s, actor, platform_roles, st.college_id, college_ids, branch_ids)
+    branches = sc.get("branches", False)
+    if not sc["head"]:
+        if st.is_hod or _dept_key(st.department, branches) not in sc["keys"]:
+            raise Forbidden("An HOD edits the faculty of their own department only", code="FORBIDDEN_DEPARTMENT")
+        if any(getattr(data, f, None) is not None for f in ("is_hod", "is_iqac", "cells", "department")):
+            raise Forbidden(HEADS_ONLY + ", and move staff between departments", code="FORBIDDEN_ROLE")
     before = staff_out(st)
-    for f in ("full_name", "phone", "department", "designation", "is_hod", "is_iqac"):
+    was = (bool(st.is_hod), st.branch_id)
+    if data.department is not None:
+        if branches is False:
+            branches = clients.college_branches(st.college_id)
+        st.department, st.branch_id = _resolve_department(data.department, branches)
+    for f in ("full_name", "phone", "designation", "is_hod", "is_iqac"):
         v = getattr(data, f, None)
         if v is not None:
             setattr(st, f, v)
+    if st.is_hod and not st.department:
+        raise BadRequest("An HOD needs a department", code="DEPARTMENT_REQUIRED")
     if getattr(data, "cells", None) is not None:
         st.cells = _clean_cells(data.cells)
+    if (bool(st.is_hod), st.branch_id) != was and st.user_id and st.status != "deactivated":
+        # The sign-in role follows the directory: HOD of this department, or back to faculty.
+        clients.sync_staff_role(st.college_email, st.college_id, bool(st.is_hod), st.branch_id)
     if data.status and data.status != st.status:
         if data.status == "deactivated":
             need_reason(data.reason)

@@ -178,7 +178,15 @@ def assign_coordinators(eid):
 def list_staff(college_id):
     i = ident()
     with session() as s:
-        return ok(setup.list_staff(s, i.roles, college_id, i.user_id, i.college_ids))
+        return ok(setup.list_staff(s, i.roles, college_id, i.user_id, i.college_ids, i.branch_ids))
+
+
+@bp.get(P + "/colleges/<college_id>/staff/scope")
+def staff_scope(college_id):
+    """What the caller may do in the staff directory and the departments they pick from."""
+    i = ident()
+    with session() as s:
+        return ok(setup.staff_scope_out(s, i.user_id, i.roles, college_id, i.college_ids, i.branch_ids))
 
 
 @bp.post(P + "/colleges/<college_id>/staff")
@@ -196,7 +204,8 @@ def add_staff(college_id):
     if not rows:
         raise BadRequest("No staff rows", code="EMPTY_FILE")
     with session() as s:
-        return created(setup.add_staff(s, i.user_id, i.roles, college_id, rows, b.get("college_name"), i.college_ids))
+        return created(setup.add_staff(s, i.user_id, i.roles, college_id, rows, b.get("college_name"), i.college_ids,
+                                       i.branch_ids))
 
 
 @bp.patch(P + "/staff/<staff_id>")
@@ -204,7 +213,7 @@ def update_staff(staff_id):
     i = ident()
     data = parse(StaffPatch)
     with session() as s:
-        return ok(setup.update_staff(s, i.user_id, i.roles, staff_id, data, i.college_ids))
+        return ok(setup.update_staff(s, i.user_id, i.roles, staff_id, data, i.college_ids, i.branch_ids))
 
 
 @bp.get(P + "/staff/me/events")

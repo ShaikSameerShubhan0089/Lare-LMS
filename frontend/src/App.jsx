@@ -251,7 +251,7 @@ export default function App() {
       <Route path="/wem/messages" element={wemPage(<WemMessages />)} />
       <Route path="/wem/checkin" element={wemBare(<WemCheckin />)} />
       <Route path="/wem/sessions/:sid/screen" element={wemBare(<WemQrScreen />)} />
-      <Route path="/wem/staff" element={<Protected product="lms" skipGate roles={[...PLATFORM_ADMIN, "principal", "dean", "college_admin"]}><WemStaff /></Protected>} />
+      <Route path="/wem/staff" element={<Protected product="lms" skipGate roles={[...PLATFORM_ADMIN, "principal", "dean", "college_admin", "hod"]}><WemStaff /></Protected>} />
       <Route path="/wem/iqac" element={wemPage(<WemIqac />)} />
       <Route path="/wem/studio" element={<Protected product="lms" skipGate roles={STUDIO_ROLES}><WemStudio /></Protected>} />
       <Route path="/wem/studio/posters/:id" element={<Protected product="lms" skipGate roles={STUDIO_ROLES}><WemPosterEditor /></Protected>} />
