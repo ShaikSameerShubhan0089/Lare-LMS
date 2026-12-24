@@ -513,6 +513,8 @@ export function SiteFooter({ anchors = false }) {
                   <li><Link to="/leadership" className="hover:text-white">Leadership</Link></li>
                 </>
               )}
+          <li><Link to="/privacy" className="hover:text-white">Privacy notice (students)</Link></li>
+          <li><Link to="/hire/privacy" className="hover:text-white">Privacy notice (drive candidates)</Link></li>
           <li><a href={COMPANY_SITE} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-white">Company website <ArrowUpRight size={13} /></a></li>
         </ul>
       </div>

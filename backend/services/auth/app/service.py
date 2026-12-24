@@ -530,6 +530,8 @@ class AuthService:
             out["permissions"] = perms
             out["scope_level"] = scope
             out["college_ids"] = self._college_ids(s, user)
+            from . import consent
+            out["consent"] = consent.status(s, user)
         return out
 
     # ---------- user administration ----------

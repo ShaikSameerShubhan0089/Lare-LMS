@@ -92,6 +92,9 @@ export default function Register({ product = "learn" }) {
             placeholder="Create a password"
           />
         </Field>
+        <p className="text-xs text-slate-500">
+          We use your details as described in our <Link to={product === "hire" ? "/hire/privacy" : "/privacy"} className="text-brand-600 hover:underline">privacy notice</Link>. Students and candidates are asked for consent after signing in.
+        </p>
         <Button type="submit" size="lg" className="w-full" disabled={busy}>
           <UserPlus size={18} /> {busy ? "Creating…" : "Create account"}
         </Button>

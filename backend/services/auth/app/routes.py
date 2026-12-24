@@ -495,3 +495,78 @@ def admin_set_status(uid):
         out = _svc().admin_user_out(s, u)
     _audit("admin.user.status_changed", "user", uid, status=status, email=out.get("email"))
     return ok(out)
+
+
+# ---- privacy notice consent (DPDP Act, 2023) ----
+def _me_user(s):
+    user = s.get(User, current_identity().user_id)
+    if not user:
+        raise NotFound("User not found", code="user_not_found")
+    return user
+
+
+@bp.get("/privacy/notice")
+def privacy_notice_version():
+    """The current notice version of each product (public: the notice pages show it)."""
+    from . import consent
+    return ok({"versions": consent.VERSION, "optional": consent.OPTIONAL})
+
+
+@bp.get("/me/consent")
+def my_consent():
+    from . import consent
+    with _db().session() as s:
+        return ok(consent.status(s, _me_user(s)))
+
+
+@bp.post("/me/consent")
+def give_consent():
+    from . import consent
+    body = request.get_json(silent=True) or {}
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+    with _db().session() as s:
+        user = _me_user(s)
+        uid = user.id
+        out = consent.accept(s, user, body, ip, request.headers.get("User-Agent"))
+    _audit("privacy.consent.given", "user", uid, version=out["version"], product=out["product"],
+           adult=bool(body.get("adult")), choices=(out["consent"] or {}).get("choices"))
+    return created(out)
+
+
+@bp.patch("/me/consent")
+def change_consent_choices():
+    from . import consent
+    choices = (request.get_json(silent=True) or {}).get("choices") or {}
+    with _db().session() as s:
+        user = _me_user(s)
+        uid = user.id
+        out = consent.set_choices(s, user, choices)
+    _audit("privacy.consent.choices", "user", uid, choices=choices)
+    return ok(out)
+
+
+@bp.post("/me/consent/withdraw")
+def withdraw_consent():
+    from . import consent
+    reason = (request.get_json(silent=True) or {}).get("reason")
+    with _db().session() as s:
+        user = _me_user(s)
+        uid = user.id
+        out = consent.withdraw(s, user, reason)
+    _audit("privacy.consent.withdrawn", "user", uid, reason=reason)
+    return ok(out)
+
+
+@bp.get("/internal/consent/<uid>")
+def internal_consent(uid):
+    """Services ask whether a person agreed to an optional purpose (e.g. sharing
+    their placement profile with recruiters) before acting on it."""
+    from . import consent
+    _require_service_token()
+    with _db().session() as s:
+        user = s.get(User, uid)
+        if not user:
+            raise NotFound("User not found", code="user_not_found")
+        st = consent.status(s, user)
+        return ok({"accepted": st["accepted"], "required": st["required"],
+                   "choices": {k: consent.choice(s, user, k) for k in consent.OPTIONAL.get(st["product"], {})}})

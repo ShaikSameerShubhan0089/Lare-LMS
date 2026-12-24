@@ -103,6 +103,18 @@ export const PUBLIC_PAGES = {
       },
     ]),
   ),
+  "/privacy": {
+    title: "Privacy notice for students — LARE Learn",
+    desc: "What personal data LARE Learn collects about students, why, who sees it, how long it is kept, and your rights under India's Digital Personal Data Protection Act.",
+    ld: [crumbs(["Privacy notice", "/privacy"])],
+    h1: "Privacy notice for students",
+  },
+  "/hire/privacy": {
+    title: "Privacy notice for drive candidates — LARE Hire",
+    desc: "What personal data LARE Hire collects about drive candidates, including test monitoring, who sees it, how long it is kept, and your rights.",
+    ld: [crumbs(["Privacy notice", "/hire/privacy"])],
+    h1: "Privacy notice for drive candidates",
+  },
   "/learn/register": {
     title: "Create your LARE Learn account — Start your job-ready journey",
     desc: "Join LARE Learn: an AI-guided, gamified four-year roadmap with lessons, coding practice, assessments and verified certificates.",
@@ -129,4 +141,6 @@ export const SITEMAP = [
   ["/learn/register", "monthly", "0.7"],
   ["/drive/attend", "weekly", "0.7"],
   ["/hire/login", "monthly", "0.5"],
+  ["/privacy", "yearly", "0.3"],
+  ["/hire/privacy", "yearly", "0.3"],
 ];

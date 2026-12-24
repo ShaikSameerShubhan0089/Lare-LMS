@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from sqlalchemy import (
-    Boolean, DateTime, ForeignKey, String, Table, Column, UniqueConstraint, func
+    JSON, Boolean, DateTime, ForeignKey, String, Table, Column, UniqueConstraint, func
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -166,3 +166,28 @@ class VerificationToken(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class Consent(Base):
+    """A student's or candidate's acceptance of the privacy notice of one product
+    (Digital Personal Data Protection Act, 2023). One row per acceptance of a
+    notice version; withdrawing stamps ``withdrawn_at``. Never deleted, so the
+    record of what was agreed, when and by whom stays."""
+    __tablename__ = "consents"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    product: Mapped[str] = mapped_column(String(16))  # learn|hire (the account's product)
+    version: Mapped[str] = mapped_column(String(32))  # the notice version accepted
+    adult: Mapped[bool] = mapped_column(Boolean, default=True)  # 18 or older
+    # Under 18: a parent or lawful guardian consents (DPDP Act s.9).
+    guardian_name: Mapped[str | None] = mapped_column(String(255))
+    guardian_relation: Mapped[str | None] = mapped_column(String(64))
+    guardian_contact: Mapped[str | None] = mapped_column(String(255))
+    # Optional purposes the person may say yes or no to, e.g. {"recruiters": true}.
+    choices: Mapped[dict | None] = mapped_column(JSON, default=dict)
+    ip: Mapped[str | None] = mapped_column(String(64))
+    user_agent: Mapped[str | None] = mapped_column(String(255))
+    accepted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    withdraw_reason: Mapped[str | None] = mapped_column(String(500))
