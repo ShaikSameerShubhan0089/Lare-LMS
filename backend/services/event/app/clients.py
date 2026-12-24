@@ -23,12 +23,15 @@ def _data(resp):
 
 
 # ---------------------------------------------------------------- auth
-def ensure_staff_account(email: str, full_name: str, role: str, college_id: str) -> str | None:
+def ensure_staff_account(email: str, full_name: str, role: str, college_id: str,
+                         branch_id: str | None = None) -> str | None:
     """Get-or-create the LMS (learn) account of a college staff member and give it
-    its platform role (hod / faculty) bound to the college. Returns user id."""
+    its platform role (hod / faculty) bound to the college and, when the staff
+    directory names one, to that department. Returns user id."""
     import secrets
     body = {"email": email, "full_name": full_name, "product": "learn",
-            "password": secrets.token_urlsafe(24), "role": role, "college_id": college_id}
+            "password": secrets.token_urlsafe(24), "role": role, "college_id": college_id,
+            "branch_id": branch_id}
     try:
         return (_data(_C.post("auth", "/auth/v1/admin/users", body)) or {}).get("id")
     except urllib.error.HTTPError as e:
@@ -38,18 +41,55 @@ def ensure_staff_account(email: str, full_name: str, role: str, college_id: str)
     except Exception:  # noqa: BLE001
         log.warning("staff account create failed", exc_info=True)
         return None
-    # Already has an account: find it, and make sure it holds the role.
-    uid = find_user(email)
-    if uid:
+    # Already has an account: make sure it holds the role, without touching
+    # anything else it holds.
+    u = _find_user_row(email)
+    if not u:
+        return None
+    _sync_role(u, role, college_id, branch_id, drop_hod=False)
+    return u.get("id")
+
+
+def sync_staff_role(email: str, college_id: str, is_hod: bool, branch_id: str | None) -> None:
+    """Keep the sign-in role in step with the staff directory: an HOD holds
+    `hod` bound to their department; when the HOD tick is removed the `hod`
+    grant at this college goes and they keep `faculty` in their department."""
+    u = _find_user_row(email)
+    if u:
+        _sync_role(u, "hod" if is_hod else "faculty", college_id, branch_id, drop_hod=not is_hod)
+
+
+def _sync_role(u: dict, role: str, college_id: str, branch_id: str | None, *, drop_hod: bool) -> None:
+    here = [x for x in u.get("assignments") or [] if x.get("college_id") == college_id]
+    cur = next((x for x in here if x.get("role") == role), None)
+    # Assign when missing, or re-bind to the directory's department. Never
+    # re-assign without a department: that would clear an existing binding and
+    # widen an HOD's or faculty member's reach to the whole college.
+    if cur is None or (branch_id and cur.get("branch_id") != branch_id):
         try:
             _C.post("auth", "/auth/v1/roles/assign",
-                    {"user_id": uid, "role": role, "college_id": college_id})
-        except Exception:  # noqa: BLE001 — role may already be assigned
-            pass
-    return uid
+                    {"user_id": u["id"], "role": role, "college_id": college_id, "branch_id": branch_id})
+        except Exception:  # noqa: BLE001
+            log.warning("could not assign %s to %s", role, u.get("id"))
+    if drop_hod and any(x.get("role") == "hod" for x in here):
+        try:
+            _C.post("auth", "/auth/v1/roles/unassign",
+                    {"user_id": u["id"], "role": "hod", "college_id": college_id})
+        except Exception:  # noqa: BLE001
+            log.warning("could not remove hod from %s", u.get("id"))
 
 
-def find_user(email: str, product: str = "learn") -> str | None:
+def college_branches(college_id: str) -> list[dict] | None:
+    """The college's departments (id, name, code) from the institution records,
+    or None when they cannot be read."""
+    try:
+        rows = _data(_C.get("lms-institution", f"/lms/v1/colleges/{college_id}/branches"))
+    except Exception:  # noqa: BLE001
+        return None
+    return rows if isinstance(rows, list) else None
+
+
+def _find_user_row(email: str, product: str = "learn") -> dict | None:
     from urllib.parse import quote
     try:
         rows = _data(_C.get("auth", f"/auth/v1/admin/users?q={quote(email)}&product={product}")) or []
@@ -59,8 +99,13 @@ def find_user(email: str, product: str = "learn") -> str | None:
         rows = rows.get("items") or rows.get("users") or []
     for u in rows:
         if (u.get("email") or "").lower() == email.lower():
-            return u.get("id")
+            return u
     return None
+
+
+def find_user(email: str, product: str = "learn") -> str | None:
+    u = _find_user_row(email, product)
+    return u.get("id") if u else None
 
 
 def set_account_status(user_id: str, status: str) -> None:
