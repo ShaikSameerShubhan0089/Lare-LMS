@@ -326,3 +326,37 @@ def photo_sections(type_key: str | None) -> set[str]:
 for _t in TYPES.values():
     for _p in _t["parts"]:
         assert len(_p["key"]) <= 16 and _p["key"] not in RESERVED, _p["key"]
+
+
+# ---------------------------------------------------------------- cells
+# A college's cells and clubs, and the activity types each one's chairperson
+# may create. An HOD creates any type for their department; the Principal,
+# Dean and college admin create any type for the college.
+CELLS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "nss": ("NSS unit", ("nss", "extension", "awareness", "celebration")),
+    "ncc": ("NCC unit", ("ncc", "extension", "celebration")),
+    "sports": ("Sports / physical education", ("sports", "celebration")),
+    "cultural": ("Cultural committee", ("cultural", "non_technical", "celebration")),
+    "technical": ("Technical clubs and professional chapters (IEEE, CSI, ISTE)",
+                  ("technical", "hackathon", "non_technical", "workshop", "seminar", "guest_lecture")),
+    "placement": ("Training and placement cell", ("crt", "career_guidance", "industrial_visit", "internship",
+                                                   "guest_lecture", "alumni", "workshop")),
+    "edc": ("Entrepreneurship / IIC / IPR cell", ("entrepreneurship", "workshop", "seminar", "guest_lecture",
+                                                  "hackathon")),
+    "research": ("Research and development cell", ("conference", "seminar", "workshop", "fdp", "entrepreneurship")),
+    "women": ("Women empowerment cell", ("awareness", "celebration", "guest_lecture")),
+    "alumni": ("Alumni association", ("alumni", "guest_lecture")),
+    "iqac": ("IQAC (FDPs and quality programmes)", ("fdp", "workshop", "seminar", "awareness")),
+    "eco": ("Eco club / green campus", ("extension", "awareness", "celebration")),
+}
+
+
+def cell_types(cells) -> set[str]:
+    out: set[str] = set()
+    for c in cells or []:
+        out |= set(CELLS.get(c, ("", ()))[1])
+    return out
+
+
+def cells_catalogue() -> list[dict]:
+    return [{"key": k, "label": v[0], "types": list(v[1])} for k, v in CELLS.items()]

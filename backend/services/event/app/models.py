@@ -71,6 +71,10 @@ class CollegeStaff(_Stamped, Base):
     designation: Mapped[str | None] = mapped_column(String(128))
     is_hod: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(16), default="invited")  # invited|active|deactivated
+    # Institution roles: the cells this person chairs (NSS, sports, cultural, ...)
+    # and whether they are the IQAC coordinator (activity_types.CELLS).
+    cells: Mapped[list | None] = mapped_column(JSON, default=list)
+    is_iqac: Mapped[bool | None] = mapped_column(Boolean, default=False)
 
 
 # ---------------------------------------------------------------- events
@@ -103,6 +107,13 @@ class Event(_Stamped, Base):
     awards: Mapped[list] = mapped_column(JSON, default=list)   # winners / special mentions
     cloned_from: Mapped[str | None] = mapped_column(String(36))
     created_by: Mapped[str | None] = mapped_column(String(64))
+    # Activities created by an HOD or a cell chairperson wait for the Principal
+    # (or Dean / college admin): pending -> approved | rejected. None = approved.
+    approval_status: Mapped[str | None] = mapped_column(String(12))
+    approval_by: Mapped[str | None] = mapped_column(String(64))
+    approval_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    approval_note: Mapped[str | None] = mapped_column(String(1000))
+    created_as: Mapped[str | None] = mapped_column(String(64))   # e.g. "HOD (CSE)", "NSS cell"
     keep_data: Mapped[bool] = mapped_column(Boolean, default=False)
     anonymised_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -484,6 +495,10 @@ class EventDossier(_Stamped, Base):
     event_id: Mapped[str] = mapped_column(String(36), unique=True, index=True)
     data: Mapped[dict] = mapped_column(JSON, default=dict)
     updated_by: Mapped[str | None] = mapped_column(String(64))
+    # The IQAC coordinator's check of the finished file.
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verified_by: Mapped[str | None] = mapped_column(String(64))
+    verify_note: Mapped[str | None] = mapped_column(String(1000))
 
 
 # ---------------------------------------------------------------- messaging

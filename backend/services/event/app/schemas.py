@@ -134,6 +134,8 @@ class StaffIn(BaseModel):
     department: str | None = Field(default=None, max_length=64)
     designation: str | None = Field(default=None, max_length=128)
     is_hod: bool = False
+    cells: list[str] = []
+    is_iqac: bool = False
 
 
 class StaffPatch(BaseModel):
@@ -142,6 +144,8 @@ class StaffPatch(BaseModel):
     department: str | None = None
     designation: str | None = None
     is_hod: bool | None = None
+    cells: list[str] | None = None
+    is_iqac: bool | None = None
     status: Literal["active", "deactivated"] | None = None
     reason: str | None = None
 
@@ -609,3 +613,13 @@ class DiagramIn(BaseModel):
     title: str = Field(min_length=1, max_length=128)
     source: str = Field(min_length=3, max_length=20_000)
     png: str | None = Field(default=None, max_length=2_100_000)
+
+
+class ApprovalIn(BaseModel):
+    decision: Literal["approve", "reject"]
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class VerifyIn(BaseModel):
+    verified: bool = True
+    note: str | None = Field(default=None, max_length=1000)

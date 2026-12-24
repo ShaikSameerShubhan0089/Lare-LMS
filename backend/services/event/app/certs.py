@@ -113,7 +113,7 @@ def set_awards(s: Session, c: Ctx, awards: list) -> dict:
 
 def approve(s: Session, c: Ctx, reason: str | None = None) -> dict:
     """FR-STF-5: the HOD approves the final list."""
-    if "hod" not in c.roles:
+    if not c.has("hod"):
         if not c.is_super:
             raise Forbidden("Only the HOD approves the certificate list", code="FORBIDDEN_ROLE")
         need_reason(reason)

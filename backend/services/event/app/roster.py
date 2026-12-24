@@ -328,7 +328,7 @@ def remove_enrollment(s: Session, c: Ctx, student_id: str, reason: str | None) -
 
 def approve_roster(s: Session, c: Ctx, reason: str | None = None) -> dict:
     """FR-ROS-3 / FR-STF-5: the HOD approves; a Super Admin may override with a reason."""
-    if "hod" not in c.roles:
+    if not c.has("hod"):
         if not c.is_super:
             raise Forbidden("Only the HOD approves the roster", code="FORBIDDEN_ROLE")
         need_reason(reason)

@@ -87,6 +87,7 @@ const WemJoin = lazy(() => import("./pages/wem/Join.jsx"));
 const WemCheckin = lazy(() => import("./pages/wem/Checkin.jsx"));
 const WemQrScreen = lazy(() => import("./pages/wem/QrScreen.jsx"));
 const WemStaff = lazy(() => import("./pages/wem/Staff.jsx"));
+const WemIqac = lazy(() => import("./pages/wem/Iqac.jsx"));
 const WemSignatures = lazy(() => import("./pages/wem/Signatures.jsx"));
 const WemVerify = lazy(() => import("./pages/wem/Verify.jsx"));
 const WemShowcase = lazy(() => import("./pages/wem/Showcase.jsx"));
@@ -246,7 +247,8 @@ export default function App() {
       <Route path="/wem/messages" element={wemPage(<WemMessages />)} />
       <Route path="/wem/checkin" element={wemBare(<WemCheckin />)} />
       <Route path="/wem/sessions/:sid/screen" element={wemBare(<WemQrScreen />)} />
-      <Route path="/wem/staff" element={<Protected product="lms" skipGate roles={PLATFORM_ADMIN}><WemStaff /></Protected>} />
+      <Route path="/wem/staff" element={<Protected product="lms" skipGate roles={[...PLATFORM_ADMIN, "principal", "dean", "college_admin"]}><WemStaff /></Protected>} />
+      <Route path="/wem/iqac" element={wemPage(<WemIqac />)} />
       <Route path="/wem/signatures" element={<Protected product="lms" skipGate roles={["super_admin"]}><WemSignatures /></Protected>} />
 
       {/* ================= LARE Learn (LMS) ================= */}
