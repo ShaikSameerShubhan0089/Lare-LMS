@@ -111,3 +111,9 @@ def for_candidate(cid):
         decisions = _svc().for_candidate(s, cid, drive_id=drive_id)
     assessment = _svc().assess(evidence, weights) if evidence else None
     return ok({"decisions": decisions, "assessment": assessment})
+
+
+# ---------- recruiters see only their drives' decisions (DPDP) ----------
+from lare_common import privacy as _privacy  # noqa: E402
+
+_privacy.install_recruiter_scope(bp, {"cid": "candidate", "drive_id": "drive", "candidate_id": "candidate"})

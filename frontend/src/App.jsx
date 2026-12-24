@@ -80,6 +80,7 @@ const ClassTeachers = lazy(() => import("./pages/admin/ClassTeachers.jsx"));
 const AnalyticsExplorer = lazy(() => import("./pages/admin/AnalyticsExplorer.jsx"));
 const PlacementAnalytics = lazy(() => import("./pages/admin/PlacementAnalytics.jsx"));
 const AuditLog = lazy(() => import("./pages/admin/AuditLog.jsx"));
+const ErasureRequests = lazy(() => import("./pages/admin/ErasureRequests.jsx"));
 const CourseBuilder = lazy(() => import("./pages/admin/CourseBuilder.jsx"));
 const ContentStudio = lazy(() => import("./pages/admin/ContentStudio.jsx"));
 // Workshop & Event Management
@@ -298,6 +299,7 @@ export default function App() {
       <Route path="/lms/institution-analytics" element={analyticsView(<AnalyticsExplorer />)} />
       <Route path="/lms/placement" element={analyticsView(<PlacementAnalytics />)} />
       <Route path="/lms/audit" element={platformAdmin(<AuditLog />)} />
+      <Route path="/lms/erasure" element={platformAdmin(<ErasureRequests />)} />
       <Route path="/lms/course-builder" element={contentAuthor(<CourseBuilder />)} />
       <Route path="/lms/assignment-studio" element={contentAuthor(<AssignmentStudio />)} />
       <Route path="/lms/contest-studio" element={contentAuthor(<ContestStudio />)} />

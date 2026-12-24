@@ -59,3 +59,9 @@ def set_model():
 def get_model(did):
     with _db().session() as s:
         return ok(_svc().active_model(s, did))
+
+
+# ---------- recruiters see only their drives' competency models (DPDP) ----------
+from lare_common import privacy as _privacy  # noqa: E402
+
+_privacy.install_recruiter_scope(bp, {"did": "drive", "drive_id": "drive"})

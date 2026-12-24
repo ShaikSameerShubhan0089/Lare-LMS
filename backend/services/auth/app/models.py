@@ -51,6 +51,9 @@ class User(Base):
     failed_attempts: Mapped[int] = mapped_column(default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    # Last sign-in or token refresh (retention); erased_at = identity removed.
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     roles: Mapped[list["UserRole"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
@@ -191,3 +194,23 @@ class Consent(Base):
     accepted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     withdraw_reason: Mapped[str | None] = mapped_column(String(500))
+
+
+class ErasureRequest(Base):
+    """A request to erase a person's personal data (DPDP Act s.12): made by
+    the person from Settings and approved by a LARE admin, or raised by the
+    retention job. ``results`` records what each service erased."""
+    __tablename__ = "erasure_requests"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(String(64), index=True)
+    product: Mapped[str] = mapped_column(String(16))
+    source: Mapped[str] = mapped_column(String(16), default="request")  # request|retention|admin
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)  # pending|rejected|done|partial
+    reason: Mapped[str | None] = mapped_column(String(1000))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    decided_by: Mapped[str | None] = mapped_column(String(64))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_note: Mapped[str | None] = mapped_column(String(1000))
+    results: Mapped[dict | None] = mapped_column(JSON, default=dict)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -28,4 +28,8 @@ def build_app() -> "flask.Flask":  # noqa: F821
     # Publisher so administrative actions (role changes, suspensions, permission
     # edits) are emitted to the bus and captured by the tamper-evident audit log.
     app.extensions["bus"] = setup_event_publisher(app, cfg)
+    # Daily: erase student and candidate accounts idle past the retention
+    # period the privacy notice states (PRIVACY_JOBS=0 turns it off).
+    from . import erasure
+    erasure.start_jobs(app, db)
     return app

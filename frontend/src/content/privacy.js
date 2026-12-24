@@ -23,7 +23,7 @@ const RIGHTS = {
   list: [
     "tell you what personal data we hold about you and who we shared it with;",
     "correct or complete data that is wrong or out of date;",
-    "erase your data when it is no longer needed for the purpose you agreed to, unless a law requires us to keep it;",
+    "erase your data. Ask from Settings → Privacy → Erase my data, or by email. We decide within 30 days. Erasing removes your name, contact details, profile, resume, files, messages and tutor chats and closes your account. Marks, attendance, test results and the record of a drive’s decisions stay, with nothing that identifies you. If a law requires us to keep something, we tell you what and why;",
     "nominate a person to act for you if you die or become unable to act;",
     "withdraw your consent. You can do this from Settings → Privacy or by email. Withdrawing is as easy as giving consent. It does not affect what was done before, but you will not be able to use the platform afterwards.",
   ],
@@ -102,7 +102,7 @@ export const NOTICE = {
       {
         title: "How long we keep it",
         paras: [
-          "We keep your data while you are a student on LARE Learn and for up to 3 years after you leave your college. After that we delete it or remove what identifies you. Event records are anonymised 3 years after the event, unless your college must keep them longer for accreditation. Certificates you were issued stay verifiable unless you ask us to remove them.",
+          "We keep your data while you use LARE Learn. If you do not sign in for 3 years, we erase it automatically: we delete it or remove what identifies you. Event records are anonymised 3 years after the event, unless your college must keep them longer for accreditation. Certificates you were issued stay verifiable unless you ask us to remove them.",
         ],
       },
       {
@@ -159,7 +159,7 @@ export const NOTICE = {
       {
         title: "Who sees your data",
         list: [
-          "LARE recruitment staff and the employer’s recruiters and interviewers for the drive.",
+          "LARE recruitment staff, and the recruiters and interviewers assigned to the drive you registered for. Recruiters cannot see candidates of drives they are not assigned to.",
           "The employer, for candidates who are shortlisted or selected: your profile, scores and interview results.",
           "Anyone with an offer verification link: the company, role and status (not your name).",
           "Our service providers, who process data only on our instructions: cloud hosting and file storage (Amazon Web Services), email delivery, SMS, and the AI providers above.",
@@ -170,7 +170,7 @@ export const NOTICE = {
       {
         title: "How long we keep it",
         paras: [
-          "We keep drive data for up to 2 years after the drive ends, so employers can answer questions about their selection and you can be considered again. After that we delete it or remove what identifies you. If you are selected, the employer keeps your data under its own policy.",
+          "We keep drive data so employers can answer questions about their selection and you can be considered again. If you do not sign in for 2 years, we erase it automatically: we delete it or remove what identifies you. If you are selected, the employer keeps your data under its own policy.",
         ],
       },
       {

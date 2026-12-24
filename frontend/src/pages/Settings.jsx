@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bell, Mail, ShieldCheck, MailCheck, CheckCircle2, Lock } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Card, Badge, Button } from "../components/ui/primitives.jsx";
@@ -98,15 +98,33 @@ function PrivacyCard() {
   const { user, reload } = useAuth();
   const st = user?.consent;
   const [busy, setBusy] = useState(false);
-  if (!st?.required) return null;
+  const [er, setEr] = useState(null);
+  const [err, setErr] = useState("");
+  const required = !!st?.required;
+  useEffect(() => {
+    if (!required) return;
+    api.myErasure().then(setEr).catch(() => {});
+  }, [required]);
+  if (!required) return null;
   const c = st.consent;
   const path = st.product === "hire" ? "/hire/privacy" : "/privacy";
   async function withdraw() {
-    const reason = window.prompt("Withdraw your consent? You will not be able to use the platform until you agree again. To have your data erased as well, write to the contact in the notice.\n\nReason (optional):");
+    const reason = window.prompt("Withdraw your consent? You will not be able to use the platform until you agree again. To have your data removed as well, use Erase my data below.\n\nReason (optional):");
     if (reason === null) return;
     setBusy(true);
     try { await api.withdrawConsent(reason); await reload(); } finally { setBusy(false); }
   }
+  async function askErase() {
+    const reason = window.prompt("Ask LARE to erase your personal data? Your name, contact details, profile, resume, files, messages and tutor chats are removed and your account is closed. Marks, attendance and results your college or a recruiter must keep stay, with your name removed. LARE replies within 30 days.\n\nReason (optional):");
+    if (reason === null) return;
+    setBusy(true); setErr("");
+    try { setEr(await api.requestErasure(reason)); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  }
+  async function cancelErase() {
+    setBusy(true); setErr("");
+    try { setEr(await api.cancelErasure()); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  }
+  const pending = er?.status === "pending";
   return (
     <Card className="p-6">
       <h2 className="font-display font-semibold text-ink-900 mb-4 flex items-center gap-2">
@@ -121,6 +139,17 @@ function PrivacyCard() {
           <span className="text-slate-500">Withdraw consent</span>
           <Button size="sm" variant="secondary" disabled={busy} onClick={withdraw}>Withdraw</Button>
         </div>
+        <div className="flex items-center justify-between gap-3 p-3 rounded-md border border-slate-100">
+          <span className="text-slate-500">
+            Erase my data
+            {pending && <span className="block text-xs text-amber-700">Requested {new Date(er.requested_at).toLocaleDateString()}, waiting for LARE</span>}
+            {er?.status === "rejected" && <span className="block text-xs text-red-700">Refused: {er.decision_note}</span>}
+          </span>
+          {pending
+            ? <Button size="sm" variant="secondary" disabled={busy} onClick={cancelErase}>Cancel request</Button>
+            : <Button size="sm" variant="secondary" disabled={busy} onClick={askErase}>Request erasure</Button>}
+        </div>
+        {err && <p className="text-xs text-red-600">{err}</p>}
       </div>
     </Card>
   );

@@ -233,3 +233,27 @@ def recruiter_view(cid):
     with _db().session() as s:
         cand = _svc().get_by_id(s, cid)
         return ok(_svc().profile_out(s, cand))
+
+
+# ---------- recruiters see only candidates of their drives (DPDP) ----------
+from lare_common import privacy as _privacy  # noqa: E402
+
+
+def _cand_user(s, cid):
+    from .models import Candidate
+    c = s.get(Candidate, cid)
+    return None, (c.user_id if c else None)
+
+
+_privacy.install_recruiter_scope(bp, {"cid": _cand_user, "cand_user_id": "candidate",
+                                      "candidate_id": "candidate", "drive_id": "drive"})
+_privacy.install_list_filter(bp, {"candidate.search_candidates": ("candidate", "id"),
+                                  "candidate.resolve_candidates": ("candidate_keys", None)})
+
+
+# DPDP erasure: the auth service asks this service to erase a person's identifying data.
+from lare_common.privacy import register_eraser as _register_eraser  # noqa: E402
+
+from . import privacy_erase as _privacy_erase  # noqa: E402
+
+_register_eraser(bp, "/internal/privacy/erase", _privacy_erase.erase)

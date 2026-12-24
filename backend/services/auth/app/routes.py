@@ -269,6 +269,8 @@ def me():
         user = s.get(User, ident.user_id)
         if not user:
             raise NotFound("User not found", code="user_not_found")
+        if user.erased_at:  # an access token issued before erasure: end the session
+            raise Unauthorized("This account was erased", code="account_erased")
         # Include effective permissions + scope so the SPA can drive conditional
         # UI (which is cosmetic — the backend still enforces every action).
         return ok(_svc().user_out(s, user, with_permissions=True))
@@ -502,6 +504,8 @@ def _me_user(s):
     user = s.get(User, current_identity().user_id)
     if not user:
         raise NotFound("User not found", code="user_not_found")
+    if user.erased_at:
+        raise Unauthorized("This account was erased", code="account_erased")
     return user
 
 
@@ -570,3 +574,71 @@ def internal_consent(uid):
         st = consent.status(s, user)
         return ok({"accepted": st["accepted"], "required": st["required"],
                    "choices": {k: consent.choice(s, user, k) for k in consent.OPTIONAL.get(st["product"], {})}})
+
+
+# ---- erasure (DPDP Act, 2023, section 12) ----
+_ERASURE_ADMINS = ("super_admin", "company_admin")
+
+
+@bp.get("/me/erasure")
+def my_erasure():
+    from . import erasure
+    with _db().session() as s:
+        return ok(erasure.mine(s, _me_user(s)))
+
+
+@bp.post("/me/erasure")
+def request_my_erasure():
+    from . import erasure
+    reason = (request.get_json(silent=True) or {}).get("reason")
+    with _db().session() as s:
+        user = _me_user(s)
+        uid = user.id
+        out = erasure.request_erasure(s, user, reason)
+    _audit("privacy.erasure.requested", "user", uid, request_id=out["id"])
+    return created(out)
+
+
+@bp.delete("/me/erasure")
+def cancel_my_erasure():
+    from . import erasure
+    with _db().session() as s:
+        user = _me_user(s)
+        uid = user.id
+        out = erasure.cancel(s, user)
+    _audit("privacy.erasure.cancelled", "user", uid, request_id=out["id"])
+    return ok(out)
+
+
+@bp.get("/admin/erasure")
+@require_roles(*_ERASURE_ADMINS)
+def admin_list_erasure():
+    from . import erasure
+    with _db().session() as s:
+        rows = erasure.list_requests(s, request.args.get("status") or None)
+        return ok(rows, meta={"count": len(rows)})
+
+
+@bp.post("/admin/erasure/<rid>/decide")
+@require_roles(*_ERASURE_ADMINS)
+def admin_decide_erasure(rid):
+    """approve (erase now), reject (with the reason the person is told), or
+    retry (an erasure some service could not finish)."""
+    from . import erasure
+    body = request.get_json(silent=True) or {}
+    decision = body.get("decision")
+    if decision not in ("approve", "reject", "retry"):
+        raise BadRequest("decision must be approve, reject or retry", code="bad_decision")
+    actor = current_identity().user_id
+    with _db().session() as s:
+        r = erasure.decide(s, rid, actor, decision != "reject", body.get("note"))
+        uid, status = r.user_id, r.status
+    if status == "rejected":
+        _audit("privacy.erasure.rejected", "user", uid, request_id=rid, note=body.get("note"))
+        with _db().session() as s:
+            from .models import ErasureRequest
+            return ok(erasure.out(s.get(ErasureRequest, rid)))
+    out = erasure.run(_db(), rid)
+    _audit("privacy.erasure.done", "user", uid, request_id=rid, status=out["status"],
+           failed=[k for k, v in out["results"].items() if not v.get("ok")])
+    return ok(out)

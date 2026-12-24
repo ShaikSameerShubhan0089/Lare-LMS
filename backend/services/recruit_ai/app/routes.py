@@ -82,3 +82,9 @@ def calibration(did):
 def cross_calibration():
     with _db().session() as s:
         return ok(_svc().cross_calibration(s))
+
+
+# ---------- recruiters see only their drives' insights (DPDP) ----------
+from lare_common import privacy as _privacy  # noqa: E402
+
+_privacy.install_recruiter_scope(bp, {"did": "drive", "drive_id": "drive"})

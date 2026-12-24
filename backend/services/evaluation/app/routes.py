@@ -107,3 +107,36 @@ def get_ranks(exam_id):
 def difficulty(exam_id):
     with _db().session() as s:
         return ok(_svc().difficulty(s, exam_id))
+
+
+# ---------- recruiters see only their drives' evaluations (DPDP) ----------
+from lare_common import privacy as _privacy  # noqa: E402
+from lare_common.service_client import ServiceClient as _SC  # noqa: E402
+
+
+def _exam_drive(s, eid):
+    try:
+        r = _SC("drive-evaluation", default_roles=["super_admin"]).get(
+            "drive-exam", f"/drive/v1/internal/exams/{eid}/drive") or {}
+        return (r.get("data") or {}).get("drive_id"), None
+    except Exception:  # noqa: BLE001
+        return None, None
+
+
+def _eval_owner(s, sid):
+    from sqlalchemy import select
+    from .models import Evaluation
+    e = s.execute(select(Evaluation).where(Evaluation.session_id == sid)).scalar_one_or_none()
+    if e:
+        return _exam_drive(s, e.exam_id)[0], e.candidate_id
+    try:
+        r = _SC("drive-evaluation", default_roles=["super_admin"]).get(
+            "drive-exam", f"/drive/v1/internal/exam-sessions/{sid}/owner") or {}
+        d = r.get("data") or {}
+        return d.get("drive_id"), d.get("candidate_id")
+    except Exception:  # noqa: BLE001
+        return None, None
+
+
+_privacy.install_recruiter_scope(bp, {"exam_id": _exam_drive, "session_id": _eval_owner,
+                                      "candidate_id": "candidate"})

@@ -187,3 +187,17 @@ class DriveAccessSession(Base):
     code_id: Mapped[str | None] = mapped_column(String(64))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class DriveRecruiter(Base):
+    """A recruiter assigned to a drive. A recruiter sees only the drives they
+    are assigned to (and created), and only the candidates registered in them.
+    LARE super admins and company admins see every drive."""
+    __tablename__ = "drive_recruiters"
+    __table_args__ = (UniqueConstraint("drive_id", "user_id", name="uq_drive_recruiter"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    drive_id: Mapped[str] = mapped_column(ForeignKey("drives.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(String(64), index=True)
+    added_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

@@ -117,3 +117,16 @@ def offer_letter(offer_id):
 def verify_offer(verify_id):
     with _db().session() as s:
         return ok(_svc().verify_offer(s, verify_id))
+
+
+# ---------- recruiters see only their drives' results (DPDP) ----------
+from lare_common import privacy as _privacy  # noqa: E402
+
+
+def _offer_owner(s, oid):
+    from .models import Offer
+    o = s.get(Offer, oid)
+    return (o.drive_id, o.candidate_id) if o else (None, None)
+
+
+_privacy.install_recruiter_scope(bp, {"drive_id": "drive", "offer_id": _offer_owner, "candidate_id": "candidate"})
