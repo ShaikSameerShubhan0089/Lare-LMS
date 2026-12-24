@@ -32,9 +32,14 @@ from .models import (
 )
 from .pdfgen import A4, Pdf, wrap
 
-EDITORS = ("admin", "event_coordinator", "hod", "trainer")
-DOWNLOADERS = ("admin", "event_coordinator", "hod")
-FULL_EDITORS = ("admin", "event_coordinator", "hod")
+# Who prepares the file: the activity's coordinators, the HOD and the cell
+# chairperson; trainers write the day-wise report. The Principal / Dean
+# ("head") and the IQAC coordinator read it, download it and verify it.
+EDITORS = ("admin", "event_coordinator", "hod", "cell_chair", "trainer")
+FULL_EDITORS = ("admin", "event_coordinator", "hod", "cell_chair")
+VIEWERS = EDITORS + ("head", "iqac")
+DOWNLOADERS = FULL_EDITORS + ("head", "iqac")
+VERIFIERS = ("iqac", "head")
 # Colleges are in India; sessions are stored in UTC and shown in IST.
 IST = timezone(timedelta(hours=5, minutes=30), "IST")
 ROLE_NAME = {"admin": "Event admin", "event_coordinator": "Coordinator", "hod": "HOD", "trainer": "Trainer",
@@ -70,7 +75,7 @@ def _day_date(ev, day_no: int) -> str:
 
 def _need_editor(c: Ctx) -> None:
     if not (c.has(*EDITORS) or c.is_super):
-        raise Forbidden("Only event staff prepare the workshop file", code="FORBIDDEN_ROLE")
+        raise Forbidden("Only event staff prepare the activity file", code="FORBIDDEN_ROLE")
 
 
 def _row(s: Session, c: Ctx) -> EventDossier:
@@ -441,7 +446,8 @@ def _assemble(s: Session, c: Ctx):
 
 
 def get(s: Session, c: Ctx) -> dict:
-    _need_editor(c)
+    if not (c.has(*VIEWERS) or c.is_super):
+        raise Forbidden("Only event staff see the activity file", code="FORBIDDEN_ROLE")
     rec, saved, t, file = _assemble(s, c)
     photos = _photos(s, c)
     checks = _checklist(t, file, rec, photos)
@@ -450,7 +456,64 @@ def get(s: Session, c: Ctx) -> dict:
             "file": file, "records": {"days": rec["days"], "stats": rec["stats"], "trainers": rec["trainers"]},
             "photos": photos, "checklist": checks, "ready": all(x["done"] for x in req),
             "can_download": c.has(*DOWNLOADERS) or c.is_super,
-            "can_edit_all": c.has(*FULL_EDITORS) or c.is_super}
+            "can_edit_all": c.has(*FULL_EDITORS) or c.is_super,
+            "can_edit": c.has(*EDITORS) or c.is_super,
+            "can_verify": c.has(*VERIFIERS) or c.is_super,
+            "verified": _verified(s, c), "verify_note": _row(s, c).verify_note}
+
+
+def _verified(s: Session, c: Ctx) -> dict | None:
+    row = _row(s, c)
+    if not row.verified_at:
+        return None
+    return {"at": row.verified_at.isoformat(), "by": user_label(s, c.event.id, row.verified_by) if row.verified_by else None,
+            "note": row.verify_note}
+
+
+def verify(s: Session, c: Ctx, verified: bool, note: str | None) -> dict:
+    """The IQAC coordinator (or the Principal) marks the file received and checked."""
+    if not (c.has(*VERIFIERS) or c.is_super):
+        raise Forbidden("Only the IQAC coordinator or the Principal verify activity files", code="FORBIDDEN_ROLE")
+    row = _row(s, c)
+    before = {"verified_at": row.verified_at.isoformat() if row.verified_at else None}
+    if verified:
+        row.verified_at, row.verified_by = now(), c.user_id
+    else:
+        row.verified_at = row.verified_by = None
+    row.verify_note = (note or "").strip()[:1000] or None
+    audit(s, c.user_id, c.event.id, "dossier", row.id, "verify", before,
+          {"verified": verified}, note)
+    s.flush()
+    return get(s, c)
+
+
+def register(s: Session, user_id: str, platform_roles, college_ids, college_id: str,
+             frm: str | None = None, to: str | None = None) -> list[dict]:
+    """Every activity of a college with its file's progress, for the IQAC."""
+    from .core import PLATFORM_ADMIN, build_ctx, institution_access
+    from .models import Event
+    acc = institution_access(s, user_id, platform_roles, college_ids).get(college_id) or {}
+    if not (PLATFORM_ADMIN & set(platform_roles or []) or acc.get("head") or acc.get("iqac")):
+        raise Forbidden("Only the IQAC coordinator, Principal or Dean see the activity register", code="FORBIDDEN_ROLE")
+    q = select(Event).where(Event.college_id == college_id, Event.deleted_at.is_(None))
+    if frm:
+        q = q.where(Event.end_date >= frm)
+    if to:
+        q = q.where(Event.start_date <= to)
+    out = []
+    for ev in s.execute(q.order_by(Event.start_date.desc()).limit(500)).scalars():
+        c = build_ctx(s, ev.id, user_id, platform_roles, advance=False, college_ids=college_ids)
+        rec, saved, t, file = _assemble(s, c)
+        checks = [x for x in _checklist(t, file, rec, _photos(s, c)) if x["required"]]
+        row = _row(s, c)
+        out.append({"id": ev.id, "name": ev.name, "type": t["type"], "type_label": t["label"], "group": t["group"],
+                    "start_date": ev.start_date, "end_date": ev.end_date, "branches": ev.branches or [],
+                    "state": ev.state, "approval": ev.approval_status or "approved", "created_as": ev.created_as,
+                    "participants": rec["stats"]["enrolled"], "done": sum(1 for x in checks if x["done"]),
+                    "required": len(checks), "naac": t["naac"], "nba": t["nba"],
+                    "verified_at": row.verified_at.isoformat() if row.verified_at else None,
+                    "verified_by": user_label(s, ev.id, row.verified_by) if row.verified_by else None})
+    return out
 
 
 def save(s: Session, c: Ctx, data: dict) -> dict:
@@ -485,6 +548,9 @@ def save(s: Session, c: Ctx, data: dict) -> dict:
         raise BadRequest("The file is too long", code="TOO_LONG")
     row.data = cur
     row.updated_by = c.user_id
+    if row.verified_at:   # a changed file needs the IQAC to check it again
+        row.verified_at = row.verified_by = None
+        row.verify_note = "Changed after verification; check again."
     audit(s, c.user_id, c.event.id, "dossier", row.id, "update", None, {"parts": sorted(data)})
     s.flush()
     return get(s, c)
@@ -782,7 +848,8 @@ def _included(p: dict, f: dict, rec: dict, photos) -> bool:
 
 def build_pdf(s: Session, c: Ctx) -> tuple[bytes, str]:
     if not (c.has(*DOWNLOADERS) or c.is_super):
-        raise Forbidden("Only the coordinators and the HOD download the activity file", code="FORBIDDEN_ROLE")
+        raise Forbidden("Only the coordinators, HOD, cell chairperson, Principal and IQAC download the activity file",
+                        code="FORBIDDEN_ROLE")
     ev = c.event
     rec, saved, t, f = _assemble(s, c)
     photos = _photos(s, c, with_data=True)

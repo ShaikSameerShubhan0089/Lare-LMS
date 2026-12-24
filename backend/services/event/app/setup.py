@@ -70,7 +70,9 @@ def event_out(s: Session, ev: Event, c: Ctx | None = None) -> dict:
          "pre_assessment_id": ev.pre_assessment_id, "post_assessment_id": ev.post_assessment_id,
          "roster_approved_at": iso(ev.roster_approved_at), "certs_approved_at": iso(ev.certs_approved_at),
          "results_published_at": iso(ev.results_published_at), "awards": ev.awards or [],
-         "keep_data": ev.keep_data, "cloned_from": ev.cloned_from}
+         "keep_data": ev.keep_data, "cloned_from": ev.cloned_from,
+         "approval": {"status": ev.approval_status or "approved", "by": ev.approval_by, "at": iso(ev.approval_at),
+                      "note": ev.approval_note, "created_as": ev.created_as}}
     if c is not None:
         d["my_roles"] = sorted(c.roles)
         d["my_student_id"] = c.student.id if c.student else None
@@ -89,16 +91,67 @@ def _new_invite(s: Session) -> str:
     raise RuntimeError("could not allocate an invite code")
 
 
-def create_event(s: Session, actor: str, platform_roles: list[str], data) -> Event:
-    if not PLATFORM_ADMIN.intersection(platform_roles or []):
-        raise Forbidden("Only LARE admins create events", code="FORBIDDEN_ROLE")
+def creatable(s: Session, user_id: str, platform_roles: list[str], college_ids) -> dict:
+    """Which colleges and activity types this person may create, and whether
+    the Principal has to approve them."""
+    from . import activity_types as AT
+    from .core import institution_access
+    all_types = list(AT.TYPES)
+    if PLATFORM_ADMIN.intersection(platform_roles or []):
+        return {"any_college": True, "colleges": [], "types": all_types, "cells": AT.cells_catalogue()}
+    out = []
+    for cid, a in institution_access(s, user_id, platform_roles, college_ids).items():
+        if a["head"]:
+            out.append({**a, "types": all_types, "needs_approval": False, "branches": None, "as": "college"})
+        elif a["hod"]:
+            out.append({**a, "types": all_types, "needs_approval": True,
+                        "branches": a["departments"] or None, "as": "hod"})
+        elif a["cell_types"]:
+            out.append({**a, "types": a["cell_types"], "needs_approval": True, "branches": None, "as": "cell"})
+        elif a["iqac"]:
+            out.append({**a, "types": [], "needs_approval": True, "branches": None, "as": "iqac"})
+    return {"any_college": False, "colleges": out, "types": all_types, "cells": AT.cells_catalogue()}
+
+
+def _creator_rule(s: Session, actor: str, platform_roles: list[str], college_ids, data) -> tuple[str | None, str | None]:
+    """(approval_status, created_as) for a new event, or Forbidden."""
+    from . import activity_types as AT
+    from .core import institution_access
+    if PLATFORM_ADMIN.intersection(platform_roles or []):
+        return None, "LARE"
+    a = institution_access(s, actor, platform_roles, college_ids).get(data.college_id)
+    if not a:
+        raise Forbidden("You can create activities only for your own college", code="FORBIDDEN_COLLEGE")
+    if a["head"]:
+        return None, "College"
+    if a["hod"]:
+        if a["departments"]:
+            mine = {d.strip().lower() for d in a["departments"]}
+            given = [b.strip() for b in data.branches if b.strip()]
+            if not given:
+                data.branches = list(a["departments"])
+            elif any(b.lower() not in mine for b in given):
+                raise Forbidden("An HOD creates activities for their own department only", code="FORBIDDEN_DEPARTMENT",
+                                details={"departments": a["departments"]})
+        return "pending", f"HOD ({', '.join(a['departments'])})" if a["departments"] else "HOD"
+    if data.type in a["cell_types"]:
+        cells = [AT.CELLS[k][0] for k in a["cells"] if data.type in AT.CELLS[k][1]]
+        return "pending", ", ".join(cells)
+    if a["cells"]:
+        raise Forbidden("Your cell cannot create this type of activity", code="FORBIDDEN_TYPE",
+                        details={"types": a["cell_types"]})
+    raise Forbidden("Only the Principal, Dean, an HOD or a cell chairperson creates activities", code="FORBIDDEN_ROLE")
+
+
+def create_event(s: Session, actor: str, platform_roles: list[str], data, college_ids=None) -> Event:
+    approval, created_as = _creator_rule(s, actor, platform_roles, college_ids, data)
     prefix = (data.code_prefix or re.sub(r"[^A-Z0-9]", "", data.name.upper())[:6] or "EVT")
     ev = Event(college_id=data.college_id, college_name=data.college_name, name=data.name.strip(),
                type=data.type, branches=[b.strip() for b in data.branches if b.strip()],
                start_date=data.start_date, end_date=data.end_date, venue=data.venue,
                description=data.description, rules=_clean_rules(data.rules),
                settings={**(data.settings or {})}, invite_code=_new_invite(s),
-               code_prefix=prefix.upper(), created_by=actor)
+               code_prefix=prefix.upper(), created_by=actor, approval_status=approval, created_as=created_as)
     s.add(ev)
     s.flush()
     for i, (key, name, mx, scope) in enumerate(DEFAULT_RUBRIC):
@@ -158,6 +211,8 @@ def set_state(s: Session, c: Ctx, target: str, reason: str | None) -> None:
         if cur - nxt > 1:
             raise conflict("STATE_BACK_TOO_FAR", "An event can move back only one step at a time")
         need_reason(reason)
+    if cur == 0 and nxt > 0 and (ev.approval_status or "approved") != "approved":
+        raise conflict("NOT_APPROVED", "The Principal has to approve this activity before it starts")
     if target == "registration_open" and not ev.roster_approved_at and settings_of(ev).get("require_roster_approval"):
         raise conflict("ROSTER_NOT_APPROVED", "The HOD must approve the roster first")
     if target == "results_published" and cur < state_idx("judging"):
@@ -171,6 +226,71 @@ def set_state(s: Session, c: Ctx, target: str, reason: str | None) -> None:
     audit(s, c.user_id, ev.id, "event", ev.id, "state", {"state": before}, {"state": target}, reason)
 
 
+# ---------------------------------------------------------------- approval
+def decide_approval(s: Session, c: Ctx, decision: str, note: str | None) -> Event:
+    """The Principal, Dean or college admin approves or sends back an activity
+    an HOD or a cell chairperson created. Approval fills the permission letter."""
+    if not (c.has("head") or c.is_super):
+        raise Forbidden("Only the Principal, Dean or college admin approve activities", code="FORBIDDEN_ROLE")
+    ev = c.event
+    if (ev.approval_status or "approved") != "pending":
+        raise conflict("NOT_PENDING", "This activity is not waiting for approval")
+    if decision not in ("approve", "reject"):
+        raise BadRequest("Decision must be approve or reject", code="BAD_DECISION")
+    if decision == "reject":
+        need_reason(note)
+    before = {"approval_status": ev.approval_status}
+    ev.approval_status = "approved" if decision == "approve" else "rejected"
+    ev.approval_by = c.user_id
+    ev.approval_at = now()
+    ev.approval_note = (note or "").strip()[:1000] or None
+    if decision == "approve":
+        from .models import EventDossier
+        dz = s.execute(select(EventDossier).where(EventDossier.event_id == ev.id)).scalar_one_or_none()
+        if dz is None:
+            dz = EventDossier(event_id=ev.id, data={})
+            s.add(dz)
+        data = dict(dz.data or {})
+        perm = dict(data.get("permission") or {})
+        perm.setdefault("approved_on", ev.approval_at.astimezone(timezone(timedelta(hours=5, minutes=30))).date().isoformat())
+        if not perm.get("approved_by"):
+            from .core import user_label
+            perm["approved_by"] = user_label(s, ev.id, c.user_id) or "Principal"
+        data["permission"] = perm
+        dz.data = data
+    audit(s, c.user_id, ev.id, "event", ev.id, "approval", before, {"approval_status": ev.approval_status}, note)
+    return ev
+
+
+def resubmit(s: Session, c: Ctx) -> Event:
+    c.require("admin")
+    ev = c.event
+    if ev.approval_status != "rejected":
+        raise conflict("NOT_REJECTED", "Only an activity that was sent back can be resubmitted")
+    ev.approval_status = "pending"
+    audit(s, c.user_id, ev.id, "event", ev.id, "approval", {"approval_status": "rejected"},
+          {"approval_status": "pending"}, "resubmitted")
+    return ev
+
+
+def approvals(s: Session, user_id: str, platform_roles: list[str], college_ids, college_id: str,
+              status: str = "pending") -> list[dict]:
+    from .core import HEAD_ROLES
+    if not (PLATFORM_ADMIN.intersection(platform_roles or []) or
+            (college_id in (college_ids or []) and HEAD_ROLES.intersection(platform_roles or []))):
+        raise Forbidden("Only the Principal, Dean or college admin see approvals", code="FORBIDDEN_ROLE")
+    q = select(Event).where(Event.college_id == college_id, Event.deleted_at.is_(None))
+    if status == "pending":
+        q = q.where(Event.approval_status == "pending")
+    else:
+        q = q.where(Event.approval_status.in_(("approved", "rejected", "pending")))
+    from .core import user_label
+    from . import activity_types as AT
+    return [{**event_out(s, ev), "type_label": AT.get(ev.type)["label"],
+             "created_by_name": user_label(s, ev.id, ev.created_by) if ev.created_by else None}
+            for ev in s.execute(q.order_by(Event.start_date)).scalars()]
+
+
 def delete_event(s: Session, c: Ctx, reason: str | None) -> None:
     c.require("admin")
     r = need_reason(reason)
@@ -180,8 +300,10 @@ def delete_event(s: Session, c: Ctx, reason: str | None) -> None:
     audit(s, c.user_id, c.event.id, "event", c.event.id, "delete", {"state": c.event.state}, None, r)
 
 
-def list_events(s: Session, user_id: str, platform_roles: list[str]) -> list[dict]:
+def list_events(s: Session, user_id: str, platform_roles: list[str], college_ids=None) -> list[dict]:
+    from .core import institution_access
     q = select(Event).where(Event.deleted_at.is_(None))
+    acc = institution_access(s, user_id, platform_roles, college_ids)
     if not PLATFORM_ADMIN.intersection(platform_roles or []):
         role_ids = select(EventRole.event_id).where(EventRole.user_id == user_id)
         stud = select(Enrollment.event_id).join(Student, Student.id == Enrollment.student_id).where(
@@ -192,12 +314,17 @@ def list_events(s: Session, user_id: str, platform_roles: list[str]) -> list[dic
         conds = [Event.id.in_(role_ids), Event.id.in_(stud)]
         for st in hod_colleges:
             conds.append(Event.college_id == st.college_id)
+        for cid, a in acc.items():
+            if a["head"] or a["iqac"]:
+                conds.append(Event.college_id == cid)
+            elif a["cell_types"]:
+                conds.append((Event.college_id == cid) & Event.type.in_(a["cell_types"]))
         q = q.where(or_(*conds))
     rows = list(s.execute(q.order_by(Event.start_date.desc())).scalars())
     from .core import build_ctx
     out = []
     for ev in rows:
-        c = build_ctx(s, ev.id, user_id, platform_roles)
+        c = build_ctx(s, ev.id, user_id, platform_roles, college_ids=college_ids)
         if not c.roles:
             continue   # e.g. an HOD of another department
         d = event_out(s, ev, c)
@@ -217,6 +344,8 @@ def clone_event(s: Session, c: Ctx, data) -> Event:
     """FR-EVT-5: keep sessions, rules and rubric; not students or teams."""
     c.require("admin")
     src = c.event
+    if data.college_id and data.college_id != src.college_id and not c.is_super:
+        raise Forbidden("Copy the activity within your own college", code="FORBIDDEN_COLLEGE")
     delta = date.fromisoformat(data.start_date) - date.fromisoformat(src.start_date)
     end = (date.fromisoformat(src.end_date) + delta).isoformat()
     rules = dict(src.rules or {})
@@ -228,7 +357,9 @@ def clone_event(s: Session, c: Ctx, data) -> Event:
                branches=list(src.branches or []), start_date=data.start_date, end_date=end,
                venue=src.venue, description=src.description, rules=rules,
                settings=dict(src.settings or {}), invite_code=_new_invite(s),
-               code_prefix=src.code_prefix, cloned_from=src.id, created_by=c.user_id)
+               code_prefix=src.code_prefix, cloned_from=src.id, created_by=c.user_id,
+               # a copy made by an HOD or cell chairperson needs the Principal's approval again
+               approval_status=None if (c.is_super or c.has("head")) else "pending", created_as=src.created_as)
     s.add(ev)
     s.flush()
     for cr in s.execute(select(RubricCriterion).where(RubricCriterion.event_id == src.id)).scalars():
@@ -422,16 +553,24 @@ def staff_out(st: CollegeStaff, full: bool = True) -> dict:
     return {"id": st.id, "user_id": st.user_id, "college_id": st.college_id, "full_name": st.full_name,
             "college_email": st.college_email if full else None, "phone": st.phone if full else None,
             "department": st.department, "designation": st.designation, "is_hod": st.is_hod,
-            "status": st.status}
+            "cells": list(st.cells or []), "is_iqac": bool(st.is_iqac), "status": st.status}
 
 
-def _require_platform(platform_roles: list[str]) -> None:
-    if not PLATFORM_ADMIN.intersection(platform_roles or []):
-        raise Forbidden("Only LARE admins manage college staff", code="FORBIDDEN_ROLE")
+def _require_platform(platform_roles: list[str], college_ids=None, college_id: str | None = None) -> None:
+    """LARE admins manage every college's staff; the Principal, Dean and college
+    admin manage their own college's staff, HODs, cells and IQAC coordinator."""
+    from .core import HEAD_ROLES
+    if PLATFORM_ADMIN.intersection(platform_roles or []):
+        return
+    if college_id and college_id in (college_ids or []) and HEAD_ROLES.intersection(platform_roles or []):
+        return
+    raise Forbidden("Only the Principal, Dean or college admin manage the college staff", code="FORBIDDEN_ROLE")
 
 
-def list_staff(s: Session, platform_roles: list[str], college_id: str, user_id: str) -> list[dict]:
-    is_admin = bool(PLATFORM_ADMIN.intersection(platform_roles or []))
+def list_staff(s: Session, platform_roles: list[str], college_id: str, user_id: str, college_ids=None) -> list[dict]:
+    from .core import HEAD_ROLES
+    is_admin = bool(PLATFORM_ADMIN.intersection(platform_roles or [])) or (
+        college_id in (college_ids or []) and bool(HEAD_ROLES.intersection(platform_roles or [])))
     if not is_admin:
         # Event admins (not platform) can see staff of colleges where they run events.
         mine = s.execute(select(EventRole.id).join(Event, Event.id == EventRole.event_id).where(
@@ -445,8 +584,8 @@ def list_staff(s: Session, platform_roles: list[str], college_id: str, user_id: 
 
 
 def add_staff(s: Session, actor: str, platform_roles: list[str], college_id: str,
-              rows: list, college_name: str | None = None) -> dict:
-    _require_platform(platform_roles)
+              rows: list, college_name: str | None = None, college_ids=None) -> dict:
+    _require_platform(platform_roles, college_ids, college_id)
     made, errors = [], []
     seen = set()
     for i, row in enumerate(rows, start=1):
@@ -465,7 +604,8 @@ def add_staff(s: Session, actor: str, platform_roles: list[str], college_id: str
             continue
         st = CollegeStaff(college_id=college_id, full_name=row.full_name.strip(), college_email=email,
                           phone=row.phone, department=(row.department or "").strip() or None,
-                          designation=row.designation, is_hod=row.is_hod, status="invited")
+                          designation=row.designation, is_hod=row.is_hod, status="invited",
+                          cells=_clean_cells(getattr(row, "cells", None)), is_iqac=bool(getattr(row, "is_iqac", False)))
         st.user_id = clients.ensure_staff_account(email, st.full_name, "hod" if st.is_hod else "faculty",
                                                   college_id)
         s.add(st)
@@ -493,20 +633,34 @@ def parse_staff_csv(raw: str) -> list:
             college_email=r.get("college_email") or r.get("email") or "",
             phone=r.get("phone") or None, department=r.get("department") or None,
             designation=r.get("designation") or None,
-            is_hod=(r.get("is_hod") or r.get("hod") or "").lower() in ("yes", "y", "true", "1")))
+            is_hod=(r.get("is_hod") or r.get("hod") or "").lower() in ("yes", "y", "true", "1"),
+            cells=[x.strip().lower() for x in (r.get("cells") or "").replace(";", ",").split(",") if x.strip()],
+            is_iqac=(r.get("is_iqac") or r.get("iqac") or "").lower() in ("yes", "y", "true", "1")))
     return rows
 
 
-def update_staff(s: Session, actor: str, platform_roles: list[str], staff_id: str, data) -> dict:
-    _require_platform(platform_roles)
+def _clean_cells(cells) -> list[str]:
+    from . import activity_types as AT
+    if not cells:
+        return []
+    bad = [c for c in cells if c not in AT.CELLS]
+    if bad:
+        raise BadRequest(f"Unknown cell: {bad[0]}", code="BAD_CELL", details={"cells": list(AT.CELLS)})
+    return list(dict.fromkeys(cells))
+
+
+def update_staff(s: Session, actor: str, platform_roles: list[str], staff_id: str, data, college_ids=None) -> dict:
     st = s.get(CollegeStaff, staff_id)
     if not st:
         raise NotFound("Staff not found", code="STAFF_NOT_FOUND")
+    _require_platform(platform_roles, college_ids, st.college_id)
     before = staff_out(st)
-    for f in ("full_name", "phone", "department", "designation", "is_hod"):
-        v = getattr(data, f)
+    for f in ("full_name", "phone", "department", "designation", "is_hod", "is_iqac"):
+        v = getattr(data, f, None)
         if v is not None:
             setattr(st, f, v)
+    if getattr(data, "cells", None) is not None:
+        st.cells = _clean_cells(data.cells)
     if data.status and data.status != st.status:
         if data.status == "deactivated":
             need_reason(data.reason)

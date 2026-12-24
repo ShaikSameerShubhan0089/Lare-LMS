@@ -24,7 +24,8 @@ export default function ActivityFile({ ev, has }) {
   const tpl = d.data.template;
   const full = d.data.can_edit_all;
   const parts = [{ key: "details", kind: "details", title: "Basic details" }, ...tpl.parts];
-  const visible = full ? parts : parts.filter((p) => p.kind === "days");
+  const viewOnly = !d.data.can_edit;
+  const visible = full || viewOnly ? parts : parts.filter((p) => p.kind === "days");
   const cur = visible.find((p) => p.key === part) || visible[0];
   const set = (key, patch) => setFile((f) => ({ ...f, [key]: { ...(f[key] || {}), ...patch } }));
   const setTop = (patch) => setFile((f) => ({ ...f, ...patch }));
@@ -59,6 +60,7 @@ export default function ActivityFile({ ev, has }) {
           <div className="text-xs text-slate-500 mb-3">
             <span className="font-semibold text-ink-900">Evidence for:</span> NAAC {tpl.naac.join("; ")} · NBA {tpl.nba.join("; ")}
           </div>
+          <Verify ev={ev} d={d.data} onDone={d.reload} />
           <div className="text-sm font-medium mb-2">{done} of {req.length} required parts ready</div>
           <div className="h-2 rounded-full bg-slate-100 overflow-hidden mb-3">
             <div className="h-full bg-teal-500" style={{ width: `${req.length ? (100 * done) / req.length : 100}%` }} />
@@ -91,7 +93,18 @@ export default function ActivityFile({ ev, has }) {
           </div>
         )}
 
-        <Card className="p-5">
+        {viewOnly && <p className="text-xs text-slate-500">You can read and download this file; the activity's organisers edit it.</p>}
+        {viewOnly && cur.kind === "days" && d.data.records.days.length > 1 && (
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {d.data.records.days.map((x) => (
+              <button key={x.day_no} type="button" onClick={() => setDay(String(x.day_no))}
+                      className={`shrink-0 rounded-full px-3 py-1 text-xs ring-1 ring-inset ${String(x.day_no) === day ? "bg-ink-900 text-white ring-ink-900" : "ring-slate-200"}`}>
+                Day {x.day_no}{x.date ? ` · ${x.date}` : ""}
+              </button>
+            ))}
+          </div>
+        )}
+        <Card className="p-5"><fieldset disabled={viewOnly} className="min-w-0">
           {cur.kind === "details" && <Details d={d.data} tpl={tpl} file={file} setTop={setTop} busy={busy} save={save} />}
           {cur.kind === "letter" && <Letter p={cur} v={file[cur.key] || {}} onChange={(x) => set(cur.key, x)} busy={busy}
                                             onSave={() => save({ [cur.key]: file[cur.key] })} photos={strip(cur.key, null, "Signed copy (scan)")} />}
@@ -106,11 +119,10 @@ export default function ActivityFile({ ev, has }) {
                                             onSave={() => save({ [cur.key]: file[cur.key] })} photos={cur.photos ? strip(cur.key, null, "Photos") : null} />}
           {cur.kind === "table" && <TablePart p={cur} rows={(file[cur.key] || {}).rows || []} onChange={(rows) => set(cur.key, { rows })} busy={busy}
                                               onSave={() => save({ [cur.key]: { rows: (file[cur.key] || {}).rows || [] } })} />}
-          {cur.kind === "days" && <Days d={d.data} file={file} day={day} setDay={setDay} setFile={setFile} busy={busy} save={save} strip={strip} />}
+          {cur.kind === "days" && <Days ro={viewOnly} d={d.data} file={file} day={day} setDay={setDay} setFile={setFile} busy={busy} save={save} strip={strip} />}
           {AUTO.has(cur.kind) && <Auto p={cur} d={d.data} file={file} setTop={setTop} busy={busy} save={save} />}
           {cur.kind === "signatures" && <Signatures file={file} setTop={setTop} busy={busy} save={save} strip={strip} />}
-          <Note msg={msg} />
-        </Card>
+        </fieldset><Note msg={msg} /></Card>
       </>)}
     </div>
   );
@@ -270,14 +282,14 @@ function TablePart({ p, rows, onChange, onSave, busy }) {
   );
 }
 
-function Days({ d, file, day, setDay, setFile, busy, save, strip }) {
+function Days({ ro, d, file, day, setDay, setFile, busy, save, strip }) {
   const days = d.records.days;
   const rec = days.find((x) => String(x.day_no) === day) || days[0] || { sessions: [], day_no: 1 };
   const key = String(rec.day_no);
   const v = (file.days || {})[key] || {};
   const setDayField = (patch) => setFile((f) => ({ ...f, days: { ...(f.days || {}), [key]: { ...((f.days || {})[key] || {}), ...patch } } }));
   return (
-    <Section title="Day-wise report" right={
+    <Section title="Day-wise report" right={ro ? null :
       <Select value={key} onChange={(e) => setDay(e.target.value)} className="w-52">
         {days.map((x) => <option key={x.day_no} value={String(x.day_no)}>Day {x.day_no}{x.date ? ` · ${x.date}` : ""}</option>)}
       </Select>}>
@@ -373,3 +385,27 @@ function PhotoStrip({ ev, section, dayNo, label, photos, canAdd, canDelete, onCh
 const Grid = ({ children }) => <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">{children}</div>;
 const F = ({ label, hint, children }) => <div className="mb-3 min-w-0"><Field label={label} hint={hint}>{children}</Field></div>;
 const SaveBtn = ({ busy, onClick, label = "Save" }) => <Button size="sm" disabled={busy} onClick={onClick}><Save size={14} /> {label}</Button>;
+
+
+function Verify({ ev, d, onDone }) {
+  const { busy, msg, run } = useAction();
+  const v = d.verified;
+  if (!v && !d.can_verify) return null;
+  const act = (verified) => {
+    const note = verified ? "" : window.prompt("Why is the verification being withdrawn?");
+    if (!verified && !note) return;
+    run(() => wem.post(`/events/${ev.id}/dossier/verify`, { verified, note: note || undefined }), { onDone });
+  };
+  return (
+    <div className={`mb-3 rounded-lg px-3 py-2 text-sm flex flex-wrap items-center gap-x-3 gap-y-1 ${v ? "bg-teal-50 text-teal-800" : "bg-amber-50 text-amber-800"}`}>
+      {v ? <><CheckCircle2 size={15} /> Verified by IQAC{v.by ? ` · ${v.by}` : ""} · {new Date(v.at).toLocaleDateString()}</>
+         : <><Circle size={15} /> Not verified by IQAC yet{d.verify_note ? ` · ${d.verify_note}` : ""}</>}
+      {d.can_verify && (
+        <Button size="sm" variant={v ? "secondary" : "primary"} disabled={busy} className="ml-auto" onClick={() => act(!v)}>
+          {v ? "Withdraw verification" : "Mark verified"}
+        </Button>
+      )}
+      <Note msg={msg} />
+    </div>
+  );
+}

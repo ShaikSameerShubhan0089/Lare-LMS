@@ -23,7 +23,41 @@ def list_events():
     i = ident()
     with session() as s:
         setup.mark_staff_active(s, i.user_id)
-        return ok(setup.list_events(s, i.user_id, i.roles))
+        return ok(setup.list_events(s, i.user_id, i.roles, i.college_ids))
+
+
+@bp.get(P + "/me/creatable")
+def my_creatable():
+    """Colleges and activity types the signed-in person may create."""
+    i = ident()
+    with session() as s:
+        return ok(setup.creatable(s, i.user_id, i.roles, i.college_ids))
+
+
+@bp.get(P + "/colleges/<college_id>/approvals")
+def college_approvals(college_id):
+    i = ident()
+    with session() as s:
+        return ok(setup.approvals(s, i.user_id, i.roles, i.college_ids, college_id,
+                                  request.args.get("status") or "pending"))
+
+
+@bp.post(P + "/events/<eid>/approval")
+def decide_approval(eid):
+    from ..schemas import ApprovalIn
+    data = parse(ApprovalIn)
+    with session() as s:
+        c = ctx(s, eid)
+        ev = setup.decide_approval(s, c, data.decision, data.note)
+        return ok(setup.event_out(s, ev, c))
+
+
+@bp.post(P + "/events/<eid>/resubmit")
+def resubmit(eid):
+    with session() as s:
+        c = ctx(s, eid)
+        ev = setup.resubmit(s, c)
+        return ok(setup.event_out(s, ev, c))
 
 
 @bp.post(P + "/events")
@@ -31,7 +65,7 @@ def create_event():
     i = ident()
     data = parse(EventIn)
     with session() as s:
-        ev = setup.create_event(s, i.user_id, i.roles, data)
+        ev = setup.create_event(s, i.user_id, i.roles, data, i.college_ids)
         return created(setup.event_out(s, ev, ctx(s, ev.id)))
 
 
@@ -144,7 +178,7 @@ def assign_coordinators(eid):
 def list_staff(college_id):
     i = ident()
     with session() as s:
-        return ok(setup.list_staff(s, i.roles, college_id, i.user_id))
+        return ok(setup.list_staff(s, i.roles, college_id, i.user_id, i.college_ids))
 
 
 @bp.post(P + "/colleges/<college_id>/staff")
@@ -162,7 +196,7 @@ def add_staff(college_id):
     if not rows:
         raise BadRequest("No staff rows", code="EMPTY_FILE")
     with session() as s:
-        return created(setup.add_staff(s, i.user_id, i.roles, college_id, rows, b.get("college_name")))
+        return created(setup.add_staff(s, i.user_id, i.roles, college_id, rows, b.get("college_name"), i.college_ids))
 
 
 @bp.patch(P + "/staff/<staff_id>")
@@ -170,7 +204,7 @@ def update_staff(staff_id):
     i = ident()
     data = parse(StaffPatch)
     with session() as s:
-        return ok(setup.update_staff(s, i.user_id, i.roles, staff_id, data))
+        return ok(setup.update_staff(s, i.user_id, i.roles, staff_id, data, i.college_ids))
 
 
 @bp.get(P + "/staff/me/events")

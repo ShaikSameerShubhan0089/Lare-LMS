@@ -5,7 +5,10 @@ from lare_common.errors import BadRequest
 from lare_common.responses import ok
 
 from .. import dossier
-from ._common import P, body, bp, ctx, file_response, session
+from flask import request
+
+from ..schemas import VerifyIn
+from ._common import P, body, bp, ctx, file_response, ident, parse, session
 
 
 @bp.get(P + "/events/<eid>/dossier")
@@ -28,3 +31,19 @@ def dossier_pdf(eid):
     with session() as s:
         data, name = dossier.build_pdf(s, ctx(s, eid))
     return file_response(data, name, "application/pdf")
+
+
+@bp.post(P + "/events/<eid>/dossier/verify")
+def verify_dossier(eid):
+    data = parse(VerifyIn)
+    with session() as s:
+        return ok(dossier.verify(s, ctx(s, eid), data.verified, data.note))
+
+
+@bp.get(P + "/colleges/<college_id>/activity-files")
+def activity_register(college_id):
+    """The IQAC's register of every activity of the college and its file."""
+    i = ident()
+    with session() as s:
+        return ok(dossier.register(s, i.user_id, i.roles, i.college_ids, college_id,
+                                   request.args.get("from"), request.args.get("to")))

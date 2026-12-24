@@ -44,7 +44,7 @@ def parse(model, payload=None):
 
 def ctx(s, event_id: str, *, need_role: bool = True):
     i = ident()
-    c = build_ctx(s, event_id, i.user_id, i.roles)
+    c = build_ctx(s, event_id, i.user_id, i.roles, college_ids=i.college_ids)
     if need_role and not c.roles:
         raise NotFound("Event not found", code="EVENT_NOT_FOUND")   # don't reveal other colleges' events
     return c

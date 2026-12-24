@@ -143,7 +143,7 @@ def staff_events(s: Session, user_id: str, platform_roles: list[str]) -> list[di
     """GET /staff/me/events — only events the staff member is assigned to."""
     from .setup import list_events
     return [e for e in list_events(s, user_id, platform_roles)
-            if set(e.get("my_roles", [])) & {"admin", "hod", "event_coordinator", "trainer", "mentor", "judge"}]
+            if set(e.get("my_roles", [])) & {"admin", "hod", "cell_chair", "event_coordinator", "trainer", "mentor", "judge"}]
 
 
 # ---------------------------------------------------------------- exports (FR-ADM-2)

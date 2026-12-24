@@ -28,7 +28,12 @@ log = logging.getLogger("lare-wem")
 
 PLATFORM_ADMIN = {"super_admin", "company_admin"}
 EVENT_ROLES = ("admin", "hod", "event_coordinator", "trainer", "mentor", "judge", "industry_mentor")
-STAFF = {"admin", "hod", "event_coordinator", "trainer", "mentor", "judge"}
+STAFF = {"admin", "hod", "event_coordinator", "trainer", "mentor", "judge",
+         # institution roles: the college's heads, the IQAC coordinator, cell chairpersons
+         "head", "iqac", "cell_chair"}
+# Principal, Dean and college admin run the college: they create any activity,
+# approve what HODs and cell chairpersons create, and see every activity file.
+HEAD_ROLES = {"principal", "dean", "college_admin"}
 
 STATES = ["draft", "registration_open", "teams_locked", "projects_open", "in_progress",
           "submission_open", "judging", "results_published", "closed"]
@@ -280,7 +285,9 @@ class Ctx:
         return "student" in self.roles
 
     def has(self, *roles: str) -> bool:
-        return bool(set(roles).intersection(self.roles))
+        """A cell chairperson stands in for the HOD on their cell's activities."""
+        mine = self.roles | ({"hod"} if "cell_chair" in self.roles else set())
+        return bool(set(roles).intersection(mine))
 
     def require(self, *roles: str) -> None:
         if not self.has(*roles):
@@ -305,8 +312,39 @@ def get_event(s: Session, event_id: str) -> Event:
     return ev
 
 
+def institution_access(s: Session, user_id: str, platform_roles, college_ids) -> dict[str, dict]:
+    """What a person may do at each college, from their sign-in roles (Principal,
+    Dean, college admin, HOD) and the college staff directory (HOD department,
+    cells chaired, IQAC coordinator)."""
+    from . import activity_types as AT
+    roles = set(platform_roles or [])
+    out: dict[str, dict] = {}
+
+    def entry(cid):
+        return out.setdefault(cid, {"college_id": cid, "head": False, "hod": False, "departments": [],
+                                    "cells": [], "iqac": False})
+    for cid in college_ids or []:
+        e = entry(cid)
+        e["head"] = bool(HEAD_ROLES & roles)
+        e["hod"] = "hod" in roles
+    for st in s.execute(select(CollegeStaff).where(CollegeStaff.user_id == user_id,
+                                                   CollegeStaff.status != "deactivated")).scalars():
+        e = entry(st.college_id)
+        if st.is_hod:
+            e["hod"] = True
+            if st.department and st.department not in e["departments"]:
+                e["departments"].append(st.department)
+        for cell in st.cells or []:
+            if cell in AT.CELLS and cell not in e["cells"]:
+                e["cells"].append(cell)
+        e["iqac"] = e["iqac"] or bool(st.is_iqac)
+    for e in out.values():
+        e["cell_types"] = sorted(AT.cell_types(e["cells"]))
+    return out
+
+
 def build_ctx(s: Session, event_id: str, user_id: str, platform_roles: list[str],
-              *, advance: bool = True) -> Ctx:
+              *, advance: bool = True, college_ids=None) -> Ctx:
     ev = get_event(s, event_id)
     if advance:
         advance_due(s, ev)
@@ -319,6 +357,14 @@ def build_ctx(s: Session, event_id: str, user_id: str, platform_roles: list[str]
         c.roles.add(role)
     if "hod" not in c.roles and is_hod_for(s, ev, user_id):
         c.roles.add("hod")
+    acc = institution_access(s, user_id, platform_roles, college_ids).get(ev.college_id)
+    if acc:
+        if acc["head"]:
+            c.roles.add("head")
+        if acc["iqac"]:
+            c.roles.add("iqac")
+        if ev.type in acc["cell_types"]:
+            c.roles.add("cell_chair")
     st = s.execute(select(Student).where(Student.user_id == user_id,
                                          Student.college_id == ev.college_id,
                                          Student.deleted_at.is_(None))).scalar_one_or_none()

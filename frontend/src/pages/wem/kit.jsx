@@ -13,6 +13,7 @@ export const STAFF_ROLES = ["admin", "hod", "event_coordinator", "trainer", "men
 export const ROLE_LABEL = {
   admin: "Admin", hod: "HOD", event_coordinator: "Coordinator", trainer: "Trainer", mentor: "Mentor",
   judge: "Judge", industry_mentor: "Industry mentor", student: "Student", super_admin: "Super admin",
+  head: "Principal / Dean", iqac: "IQAC coordinator", cell_chair: "Cell chairperson", super: "LARE admin",
 };
 
 // sessionStorage key: an adopted idea that pre-fills the project proposal.
