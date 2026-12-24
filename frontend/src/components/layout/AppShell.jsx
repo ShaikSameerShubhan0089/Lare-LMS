@@ -46,6 +46,7 @@ import {
   Medal,
   FileCheck2,
   Timer,
+  Palette,
 } from "lucide-react";
 import { BrandTile } from "../ui/Brand.jsx";
 import { Badge } from "../ui/primitives.jsx";
@@ -62,6 +63,8 @@ const ANALYTICS_ROLES = ["super_admin", "company_admin", "college_admin",
   "principal", "dean", "hod", "tpo", "faculty", "trainer"];
 const CONTENT_AUTHOR_ROLES = ["super_admin", "company_admin", "college_admin", "trainer", "faculty", "hod"];
 const STUDENT = ["student"];
+// Poster Studio: LARE and college staff, never students.
+const STUDIO_ROLES = [...PLATFORM_ADMIN, "principal", "dean", "college_admin", "hod", "tpo", "faculty", "trainer"];
 const ACADEMIC_STAFF = ["super_admin", "company_admin", "college_admin", "principal", "dean", "hod", "faculty", "trainer"];
 const INNOVATION_STAFF = ["super_admin", "company_admin", "college_admin", "principal", "dean", "hod", "faculty", "tpo"];
 const RESEARCH_GUIDES = ["super_admin", "company_admin", "college_admin", "principal", "dean", "hod", "faculty", "trainer", "tpo"];
@@ -120,6 +123,7 @@ export const PRODUCTS = {
       { to: "/wem", icon: CalendarDays, label: "Workshops & Events" },
       { to: "/wem/messages", icon: MessagesSquare, label: "Event Messages" },
       { to: "/wem/ideas", icon: Lightbulb, label: "Project Idea Bank" },
+      { to: "/wem/studio", icon: Palette, label: "Poster Studio", roles: STUDIO_ROLES },
     ],
     sections: [
       {
