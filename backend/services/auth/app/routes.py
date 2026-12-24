@@ -1,6 +1,8 @@
 """HTTP layer for the Auth Service."""
 from __future__ import annotations
 
+import logging
+
 from flask import Blueprint, current_app, request
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -95,6 +97,18 @@ def _deliver(purpose: str, to: str, secret: str) -> None:
         }, roles=["super_admin"])
     except Exception:  # noqa: BLE001
         pass
+
+
+def _notify(user_id: str, template_key: str, variables: dict) -> None:
+    """Best-effort platform email to a person (never blocks the request)."""
+    try:
+        from lare_common.service_client import ServiceClient
+        ServiceClient("auth").post("lare-notify", "/notify/v1/send", {
+            "user_id": user_id, "template_key": template_key, "channel": "email",
+            "variables": variables,
+        }, roles=["super_admin"])
+    except Exception:  # noqa: BLE001
+        logging.getLogger("lare-auth").warning("could not send %s to %s", template_key, user_id, exc_info=True)
 
 
 # ---- OTP (passwordless / step-up) ----
@@ -637,7 +651,13 @@ def admin_decide_erasure(rid):
         _audit("privacy.erasure.rejected", "user", uid, request_id=rid, note=body.get("note"))
         with _db().session() as s:
             from .models import ErasureRequest
-            return ok(erasure.out(s.get(ErasureRequest, rid)))
+            r = s.get(ErasureRequest, rid)
+            u = s.get(User, uid)
+            out = erasure.out(r)
+            mail = erasure.refusal_email(r, u) if u else None
+        if mail:
+            _notify(uid, "privacy_erasure_refused", mail)
+        return ok(out)
     out = erasure.run(_db(), rid)
     _audit("privacy.erasure.done", "user", uid, request_id=rid, status=out["status"],
            failed=[k for k, v in out["results"].items() if not v.get("ok")])

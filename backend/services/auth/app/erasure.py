@@ -68,6 +68,19 @@ def out(r: ErasureRequest, user: User | None = None) -> dict:
     return o
 
 
+PRODUCT_NAME = {"learn": "LARE Learn", "hire": "LARE Hire"}
+GRIEVANCE_CONTACT = os.getenv("PRIVACY_GRIEVANCE_EMAIL", "info.market@lareitcloudsolutions.com")
+
+
+def refusal_email(r: ErasureRequest, user: User) -> dict:
+    """Merge variables of the privacy_erasure_refused email."""
+    when = r.requested_at
+    return {"email": user.email, "name": user.full_name or "Student",
+            "product": PRODUCT_NAME.get(r.product, "LARE"),
+            "requested_on": when.strftime("%d %B %Y").lstrip("0") if when else "an earlier date",
+            "reason": r.decision_note or "", "contact": GRIEVANCE_CONTACT}
+
+
 def request_erasure(s: Session, user: User, reason: str | None) -> dict:
     if not C.required(s, user):
         raise BadRequest("Staff accounts are closed through your college or LARE, not here.", code="staff_account")
