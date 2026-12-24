@@ -844,3 +844,57 @@ class TeamDiagram(_Stamped, Base):
     source: Mapped[str] = mapped_column(Text)
     png: Mapped[bytes | None] = mapped_column(LargeBinary)
     updated_by: Mapped[str | None] = mapped_column(String(64))
+
+
+# ---------------------------------------------------------------- design studio
+# Every row here belongs to ONE college; the studio never reads another
+# college's brand, photos or posters (see studio.access).
+class CollegeBrand(_Stamped, Base):
+    """The college's letterhead and logo, used on letters, circulars, the
+    activity-file cover and posters."""
+    __tablename__ = "college_brands"
+    college_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    college_name: Mapped[str | None] = mapped_column(String(255))
+    tagline: Mapped[str | None] = mapped_column(String(255))       # "Autonomous · Affiliated to JNTUH"
+    accreditation: Mapped[str | None] = mapped_column(String(255))  # "NAAC A+ · NBA accredited"
+    address: Mapped[str | None] = mapped_column(String(512))
+    contact: Mapped[str | None] = mapped_column(String(255))        # phone · email · website
+    primary_color: Mapped[str] = mapped_column(String(7), default="#0b1f4d")
+    accent_color: Mapped[str] = mapped_column(String(7), default="#f5b301")
+    use_letterhead: Mapped[bool] = mapped_column(Boolean, default=True)
+    letterhead: Mapped[bytes | None] = mapped_column(LargeBinary)   # full-width header image
+    letterhead_mime: Mapped[str | None] = mapped_column(String(32))
+    logo: Mapped[bytes | None] = mapped_column(LargeBinary)
+    logo_mime: Mapped[str | None] = mapped_column(String(32))
+    updated_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class StudioAsset(_Stamped, Base):
+    """A picture in a college's design library (photos, guest pictures, sponsor logos)."""
+    __tablename__ = "studio_assets"
+    college_id: Mapped[str] = mapped_column(String(64), index=True)
+    name: Mapped[str | None] = mapped_column(String(128))
+    mime: Mapped[str] = mapped_column(String(32))
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    thumb: Mapped[bytes | None] = mapped_column(LargeBinary)     # small JPEG made by the browser
+    uploaded_by: Mapped[str | None] = mapped_column(String(64))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Poster(_Stamped, Base):
+    """A poster, banner or social post designed in the studio. `doc` holds the
+    canvas (size, background, elements); `thumb` a small PNG/JPEG preview."""
+    __tablename__ = "posters"
+    college_id: Mapped[str] = mapped_column(String(64), index=True)
+    event_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    size: Mapped[str] = mapped_column(String(16), default="a4")
+    source: Mapped[str] = mapped_column(String(12), default="blank")   # blank|template|ai|copy
+    doc: Mapped[dict] = mapped_column(JSON, default=dict)
+    thumb: Mapped[bytes | None] = mapped_column(LargeBinary)
+    thumb_mime: Mapped[str | None] = mapped_column(String(32))
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    updated_by: Mapped[str | None] = mapped_column(String(64))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

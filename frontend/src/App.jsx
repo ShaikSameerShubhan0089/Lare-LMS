@@ -88,6 +88,8 @@ const WemCheckin = lazy(() => import("./pages/wem/Checkin.jsx"));
 const WemQrScreen = lazy(() => import("./pages/wem/QrScreen.jsx"));
 const WemStaff = lazy(() => import("./pages/wem/Staff.jsx"));
 const WemIqac = lazy(() => import("./pages/wem/Iqac.jsx"));
+const WemStudio = lazy(() => import("./pages/wem/Studio.jsx"));
+const WemPosterEditor = lazy(() => import("./pages/wem/studio/Editor.jsx"));
 const WemSignatures = lazy(() => import("./pages/wem/Signatures.jsx"));
 const WemVerify = lazy(() => import("./pages/wem/Verify.jsx"));
 const WemShowcase = lazy(() => import("./pages/wem/Showcase.jsx"));
@@ -147,6 +149,8 @@ const ACCESS_ROLES = ["super_admin", "company_admin", "college_admin", "tpo", "t
 // enforces the actual capability via granular permissions; this is the coarse
 // route gate on top of that.
 const PLATFORM_ADMIN = ["super_admin", "company_admin"];
+// Poster Studio: LARE and college staff, never students (each college sees only its own).
+const STUDIO_ROLES = [...PLATFORM_ADMIN, "principal", "dean", "college_admin", "hod", "tpo", "faculty", "trainer"];
 
 const lms = (el) => <Protected product="lms">{el}</Protected>;
 const lmsStaff = (el) => (
@@ -249,6 +253,8 @@ export default function App() {
       <Route path="/wem/sessions/:sid/screen" element={wemBare(<WemQrScreen />)} />
       <Route path="/wem/staff" element={<Protected product="lms" skipGate roles={[...PLATFORM_ADMIN, "principal", "dean", "college_admin"]}><WemStaff /></Protected>} />
       <Route path="/wem/iqac" element={wemPage(<WemIqac />)} />
+      <Route path="/wem/studio" element={<Protected product="lms" skipGate roles={STUDIO_ROLES}><WemStudio /></Protected>} />
+      <Route path="/wem/studio/posters/:id" element={<Protected product="lms" skipGate roles={STUDIO_ROLES}><WemPosterEditor /></Protected>} />
       <Route path="/wem/signatures" element={<Protected product="lms" skipGate roles={["super_admin"]}><WemSignatures /></Protected>} />
 
       {/* ================= LARE Learn (LMS) ================= */}

@@ -687,16 +687,73 @@ class _Doc:
         self.y = M
 
 
-def _letter(doc: _Doc, college: str, d: dict, kind: str):
-    """A typed letter or circular, laid out like the college's letterhead copy."""
-    p = doc.pdf
-    p.text(doc.W / 2, doc.y, college, 14, "F2", "center", NAVY)
-    doc.y -= 16
-    if d.get("department_line"):
-        p.text(doc.W / 2, doc.y, d["department_line"], 10, "F1", "center", GREY)
-        doc.y -= 14
-    p.line(M, doc.y, doc.W - M, doc.y, NAVY, 1.2)
+def _rgb(hex_: str | None, d=NAVY):
+    try:
+        return tuple(int(hex_[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    except (TypeError, ValueError, IndexError):
+        return d
+
+
+def _brand_img(doc: _Doc, key: str):
+    """The college's letterhead or logo as a PDF image, added once per file."""
+    b = getattr(doc, "brand", None)
+    data = getattr(b, key, None) if b else None
+    if not data:
+        return None
+    cache = doc.__dict__.setdefault("_imgs", {})
+    if key not in cache:
+        try:
+            cache[key] = doc.pdf.add_image(data)
+        except Exception:  # noqa: BLE001 — a bad image must not break the file
+            cache[key] = None
+    return cache[key]
+
+
+def _letterhead(doc: _Doc, college: str, dept_line: str | None):
+    """The college's own letterhead image when it has one, else its logo, name,
+    tagline and address set like a letterhead."""
+    p, b = doc.pdf, getattr(doc, "brand", None)
+    color = _rgb(b.primary_color) if b else NAVY
+    img = _brand_img(doc, "letterhead") if b and b.use_letterhead else None
+    if img:
+        meta = next(i for i in p.images if i["name"] == img)
+        w = doc.W - 2 * M
+        h = min(130, w * meta["h"] / max(1, meta["w"]))
+        p.image_fit(img, M, doc.y - h + 12, w, h)
+        doc.y -= h - 4
+    else:
+        logo = _brand_img(doc, "logo")
+        top = doc.y
+        if logo:
+            p.image_fit(logo, M, top - 48, 58, 58)
+        name = (b.college_name if b and b.college_name else college) or ""
+        p.text(doc.W / 2, doc.y, name, 14, "F2", "center", color)
+        doc.y -= 15
+        for line in [x for x in ((b.tagline, b.accreditation) if b else ()) if x]:
+            p.text(doc.W / 2, doc.y, line, 9, "F3", "center", GREY)
+            doc.y -= 12
+        if b and b.address:
+            p.text(doc.W / 2, doc.y, b.address[:110], 8.5, "F1", "center", GREY)
+            doc.y -= 11
+        if b and b.contact:
+            p.text(doc.W / 2, doc.y, b.contact[:110], 8.5, "F1", "center", GREY)
+            doc.y -= 11
+        if logo:
+            doc.y = min(doc.y, top - 54)
+    if dept_line:
+        doc.y -= 2
+        p.text(doc.W / 2, doc.y, dept_line, 10, "F2" if img else "F1", "center", GREY)
+        doc.y -= 12
+    p.line(M, doc.y, doc.W - M, doc.y, color, 1.2)
+    if b and b.accent_color:
+        p.line(M, doc.y - 2.5, doc.W - M, doc.y - 2.5, _rgb(b.accent_color), 0.6)
     doc.y -= 22
+
+
+def _letter(doc: _Doc, college: str, d: dict, kind: str):
+    """A typed letter or circular on the college's letterhead."""
+    p = doc.pdf
+    _letterhead(doc, college, d.get("department_line"))
     ref = d.get("ref_no") or ""
     p.text(M, doc.y, f"Ref: {ref}" if ref else "", 10)
     p.text(doc.W - M, doc.y, f"Date: {_fmt_day(d.get('date'))}" if d.get("date") else "", 10, "F1", "right")
@@ -862,11 +919,19 @@ def build_pdf(s: Session, c: Ctx) -> tuple[bytes, str]:
     parts = [p for p in t["parts"] if _included(p, f, rec, photos)]
     title = "IQAC ACTIVITY FILE"
     doc = _Doc(f"{ev.name} - activity file", f"{ev.name} · {college} · {t['label']} file for IQAC")
+    from .studio import brand_for_pdf
+    doc.brand = brand_for_pdf(s, ev.college_id)
+    if doc.brand and doc.brand.college_name:
+        college = doc.brand.college_name
 
     # cover
     doc.new_page()
     p, W, H = doc.pdf, doc.W, doc.H
-    p.rect(0, H - 300, W, 300, fill=NAVY)
+    p.rect(0, H - 300, W, 300, fill=_rgb(doc.brand.primary_color) if doc.brand else NAVY)
+    logo = _brand_img(doc, "logo")
+    if logo:
+        p.rect(W / 2 - 34, H - 62, 68, 52, fill=(1, 1, 1))
+        p.image_fit(logo, W / 2 - 30, H - 58, 60, 44)
     p.text(W / 2, H - 80, college, 16, "F2", "center", (1, 1, 1))
     if dept:
         p.text(W / 2, H - 102, f"Department of {dept}", 11, "F1", "center", (0.85, 0.88, 0.95))
