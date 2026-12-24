@@ -1,7 +1,9 @@
 // IQAC activity file. Each activity type (workshop, guest lecture, industrial
 // visit, sports, NSS camp, ...) has its own parts in the order the IQAC files
 // them; the server sends the template and most of the drafts, staff check
-// them, add photos and scans, and download one PDF for NAAC / NBA.
+// them, add photos and scans, and download one file (PDF or Word) for NAAC / NBA.
+// The first part is the event report itself, written like a college report:
+// introduction, objectives, sessions, photo gallery, outcomes, vote of thanks.
 import { useEffect, useState } from "react";
 import { CheckCircle2, Circle, Download, ImagePlus, Plus, Save, Trash2 } from "lucide-react";
 import { wem } from "../../../lib/api.js";
@@ -49,13 +51,18 @@ export default function ActivityFile({ ev, has }) {
     <div className="space-y-5">
       <Card className="p-5">
         <Section title={`IQAC activity file · ${tpl.label}`} right={d.data.can_download && (
-          <Button size="sm" disabled={busy} onClick={() => run(() => wem.download(`/events/${ev.id}/dossier.pdf`, `Activity-file-${ev.code_prefix || ev.id}.pdf`))}>
-            <Download size={14} /> Download PDF
-          </Button>)}>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={busy} onClick={() => run(() => wem.download(`/events/${ev.id}/dossier.pdf`, `Report-${ev.code_prefix || ev.id}.pdf`))}>
+              <Download size={14} /> Download PDF
+            </Button>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(() => wem.download(`/events/${ev.id}/dossier.docx`, `Report-${ev.code_prefix || ev.id}.docx`))}>
+              <Download size={14} /> Download Word
+            </Button>
+          </div>)}>
           <p className="text-sm text-slate-500 mb-2">
             Every activity has its own file for the IQAC. This one has {tpl.parts.length} parts, in the order they are filed.
             Most of it is drafted from this event's dates, sessions, staff and attendance. Check each part, add the photos and scans,
-            then download one PDF to print and submit.
+            then download the file as PDF to print, or as Word to edit further.
           </p>
           <div className="text-xs text-slate-500 mb-3">
             <span className="font-semibold text-ink-900">Evidence for:</span> NAAC {tpl.naac.join("; ")} · NBA {tpl.nba.join("; ")}
@@ -106,6 +113,8 @@ export default function ActivityFile({ ev, has }) {
         )}
         <Card className="p-5"><fieldset disabled={viewOnly} className="min-w-0">
           {cur.kind === "details" && <Details d={d.data} tpl={tpl} file={file} setTop={setTop} busy={busy} save={save} />}
+          {cur.kind === "narrative" && <Narrative p={cur} v={file[cur.key] || {}} onChange={(x) => set(cur.key, x)} busy={busy}
+                                                  onSave={() => save({ [cur.key]: file[cur.key] })} photos={strip(cur.key, null, "Photo gallery")} />}
           {cur.kind === "letter" && <Letter p={cur} v={file[cur.key] || {}} onChange={(x) => set(cur.key, x)} busy={busy}
                                             onSave={() => save({ [cur.key]: file[cur.key] })} photos={strip(cur.key, null, "Signed copy (scan)")} />}
           {cur.kind === "circular" && <Circular p={cur} v={file[cur.key] || {}} onChange={(x) => set(cur.key, x)} busy={busy}
@@ -157,6 +166,33 @@ function Details({ d, tpl, file, setTop, busy, save }) {
                   placeholder={`NAAC: ${tpl.naac.join("; ")}\nNBA: ${tpl.nba.join("; ")}`} />
       </F>
       <SaveBtn busy={busy} onClick={() => save(Object.fromEntries(keys.map((k) => [k, k === "template" ? (file.template || tpl.type) : file[k]])))} />
+    </Section>
+  );
+}
+
+// The report, section by section. **bold** marks bold words in the file.
+// A section left empty is left out of the file.
+function Narrative({ p, v, onChange, onSave, busy, photos }) {
+  const rows = (t) => (t === "text" ? "min-h-[110px]" : "min-h-[90px]");
+  const hint = { list: "One objective per line; they are numbered.", bullets: "One per line; each becomes a bullet.", links: "One link per line." };
+  return (
+    <Section title={p.title}>
+      {p.hint && <p className="text-sm text-slate-500 mb-3">{p.hint}</p>}
+      <F label="Report title"><Input value={v.title || ""} onChange={(e) => onChange({ title: e.target.value })} /></F>
+      <Grid>
+        <F label="Organised by"><Input value={v.organised_by_line || ""} onChange={(e) => onChange({ organised_by_line: e.target.value })} /></F>
+        <F label="In collaboration with" hint="Optional"><Input value={v.collaboration || ""} onChange={(e) => onChange({ collaboration: e.target.value })} /></F>
+        <F label="Held on"><Input value={v.held || ""} onChange={(e) => onChange({ held: e.target.value })} /></F>
+        <F label="Photo caption" hint="Used for photos without their own caption"><Input value={v.gallery_caption || ""} onChange={(e) => onChange({ gallery_caption: e.target.value })} /></F>
+      </Grid>
+      <p className="text-xs text-slate-500 mb-3">Write **word** to make a word bold. Sections left empty are left out of the file.</p>
+      {(p.sections || []).map((x) => (
+        <F key={x.key} label={x.label} hint={hint[x.type]}>
+          <TextArea className={rows(x.type)} value={v[x.key] || ""} onChange={(e) => onChange({ [x.key]: e.target.value })} />
+        </F>
+      ))}
+      <SaveBtn busy={busy} onClick={onSave} />
+      <div className="mt-4">{photos}</div>
     </Section>
   );
 }

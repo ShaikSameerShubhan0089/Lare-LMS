@@ -23,6 +23,9 @@ Part kinds (rendered by dossier.py):
   participants participant list with attendance (from the roster)
   summary      participation, feedback, pre/post test and outcomes (from records)
   signatures   signature block
+  narrative    the event report in the college's own format: introduction, objectives,
+               inaugural session, resource person, highlights, interaction, photo
+               gallery, links, outcomes, impact, vote of thanks, conclusion
 
 Photo "section" = the part key (days use "day"), so keys stay within 16 chars.
 """
@@ -61,6 +64,26 @@ DAYS = {"key": "days", "kind": "days", "title": "Day-wise report", "required": T
 PARTICIPANTS = {"key": "participants", "kind": "participants", "title": "Participant list with attendance", "required": True}
 SUMMARY = {"key": "summary", "kind": "summary", "title": "Participation, feedback and outcomes", "required": False}
 SIGNATURES = {"key": "signatures", "kind": "signatures", "title": "Signatures", "required": False}
+
+# The event report every college writes first, before the annexures. Each
+# section is drafted from the event's records; staff rewrite it in their words.
+# Wrap words in **double stars** to print them bold.
+NARRATIVE_SECTIONS = [
+    ("introduction", "Introduction", "text"),
+    ("objectives", "Objectives of the programme", "list"),
+    ("inaugural", "Inaugural session", "text"),
+    ("resource_person", "Resource person", "text"),
+    ("highlights", "Session highlights", "text"),
+    ("interaction", "Student interaction", "text"),
+    ("links", "Links (one per line)", "links"),
+    ("outcomes", "Learning outcomes", "bullets"),
+    ("impact", "Impact of the programme", "text"),
+    ("vote_of_thanks", "Vote of thanks", "text"),
+    ("conclusion", "Conclusion", "text"),
+]
+NARRATIVE = {"key": "narrative", "kind": "narrative", "title": "Event report", "required": True,
+             "sections": NARRATIVE_SECTIONS,
+             "hint": "Check each section of the report and add photos for the gallery."}
 
 PERMISSION = letter("permission", "Permission from the management", "permission")
 POSTER = image("poster", "Poster", "The poster goes on a full page of its own.")
@@ -268,6 +291,10 @@ TYPES: dict[str, dict] = {
                     "nba": ["9 Student support: co-curricular activities"]},
 }
 
+# Every file opens with the event report; the other parts follow as annexures.
+for _t in TYPES.values():
+    _t["parts"] = [NARRATIVE] + [p for p in _t["parts"] if p["kind"] != "narrative"]
+
 GROUPS = ["Training and academic", "Talks and lectures", "Visits", "Technical and cultural", "Extension and outreach"]
 AGENDAS = {
     "inauguration": [("Invocation", ""), ("Welcome address", "Programme coordinator"),
@@ -309,6 +336,8 @@ def public(type_key: str | None) -> dict:
             q["fields"] = [{"key": f[0], "label": f[1], "type": f[2] if len(f) > 2 else "text"} for f in p["fields"]]
         if p["kind"] == "table":
             q["columns"] = [{"key": c[0], "label": c[1]} for c in p["columns"]]
+        if p["kind"] == "narrative":
+            q["sections"] = [{"key": x[0], "label": x[1], "type": x[2]} for x in p["sections"]]
         parts.append(q)
     return {"type": t["type"], "label": t["label"], "group": t["group"], "noun": t["noun"], "naac": t["naac"],
             "nba": t["nba"], "level": bool(t.get("level")), "parts": parts}

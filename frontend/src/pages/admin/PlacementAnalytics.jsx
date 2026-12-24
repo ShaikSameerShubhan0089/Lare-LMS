@@ -92,7 +92,7 @@ export default function PlacementAnalytics() {
             <Kpi icon={TrendingUp} tone="violet" label="Avg readiness" value={`${node.avg_readiness}%`} bar={node.avg_readiness} barTone="#7c3aed" />
           </div>
 
-          <div className="grid lg:grid-cols-[1fr_1.3fr] gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-4">
             <Card className="p-5">
               <h3 className="text-sm font-semibold text-ink-900 flex items-center gap-2 mb-4">
                 <Target size={15} className="text-amber-500" /> Readiness by area
