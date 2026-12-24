@@ -68,6 +68,9 @@ class CollegeStaff(_Stamped, Base):
     college_email: Mapped[str] = mapped_column(String(255))
     phone: Mapped[str | None] = mapped_column(String(32))
     department: Mapped[str | None] = mapped_column(String(64))
+    # The institution department (branch) the department name resolved to; the
+    # sign-in role (hod / faculty) is bound to it.
+    branch_id: Mapped[str | None] = mapped_column(String(64))
     designation: Mapped[str | None] = mapped_column(String(128))
     is_hod: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(16), default="invited")  # invited|active|deactivated

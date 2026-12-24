@@ -18,7 +18,9 @@ from app import clients, workspace  # noqa: E402
 from app.factory import build_app  # noqa: E402
 
 clients.send_email = lambda *a, **k: True
-clients.ensure_staff_account = lambda email, name, role, college: "user-" + email.split("@")[0]
+clients.ensure_staff_account = lambda email, name, role, college, **k: "user-" + email.split("@")[0]
+clients.sync_staff_role = lambda *a, **k: None
+clients.college_branches = lambda college: None
 clients.set_account_status = lambda uid, status: None
 clients.student_session = lambda email, name: {"user_id": "u-" + email.split("@")[0], "access_token": "a"}
 clients.file_meta = lambda fid, owner: {"size": 1234}
