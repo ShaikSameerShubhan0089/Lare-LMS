@@ -10,6 +10,8 @@ class AttendIn(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     phone: str = Field(min_length=8, max_length=20)
     roll_number: str = Field(min_length=1, max_length=64)
+    # A returning walk-in: the one-time code emailed to them (second step).
+    code: str | None = Field(default=None, max_length=12)
 
     @field_validator("roll_number")
     @classmethod
@@ -40,6 +42,7 @@ class ResumeAttendIn(BaseModel):
     """Sign back in: Student ID + the phone number used to register."""
     student_id: str = Field(min_length=3, max_length=32)
     phone: str = Field(min_length=8, max_length=20)
+    code: str | None = Field(default=None, max_length=12)  # emailed one-time code (second step)
 
 
 class ProfileIn(BaseModel):

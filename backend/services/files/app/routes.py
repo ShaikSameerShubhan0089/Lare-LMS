@@ -61,7 +61,13 @@ def complete(file_id):
 def download_url(file_id):
     ident = current_identity()
     with _db().session() as s:
-        return ok(_svc().create_download_url(s, ident.roles, ident.user_id, file_id))
+        return ok(_svc().create_download_url(s, ident, file_id))
+
+
+# Only these types are shown in the browser; every other upload is downloaded,
+# never rendered on the site's own origin (an uploaded HTML or SVG page would
+# run its scripts as whoever opened the link).
+INLINE_MIME = {"application/pdf", "image/png", "image/jpeg"}
 
 
 # Token-authenticated (pre-signed) — no platform JWT required.
@@ -69,22 +75,34 @@ def download_url(file_id):
 def download(token):
     with _db().session() as s:
         data, mime, filename = _svc().read_download(s, token)
-    headers = {"X-Content-Type-Options": "nosniff"}
-    if filename:
-        # Quoted ASCII fallback + RFC 5987 UTF-8 form; never raw user input in a
-        # header (quotes / CR-LF could break or inject header fields).
-        ascii_name = "".join(c if c.isascii() and c.isprintable() and c not in '"\\' else "_"
-                             for c in filename)[:150] or "download"
-        headers["Content-Disposition"] = (
-            f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(filename[:150])}')
-    return Response(data, mimetype=mime, headers=headers)
+    inline = (mime or "").lower() in INLINE_MIME
+    headers = {
+        "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "same-origin",
+    }
+    # Anything not shown inline is downloaded and, if a browser renders it all
+    # the same, runs in a sandbox with no script. PDFs get no policy: browsers
+    # refuse to show a PDF under one, and their viewer runs apart from the site.
+    if not inline:
+        headers["Content-Security-Policy"] = "sandbox; default-src 'none'"
+    elif mime != "application/pdf":
+        headers["Content-Security-Policy"] = "default-src 'none'; img-src 'self'"
+    # Quoted ASCII fallback + RFC 5987 UTF-8 form; never raw user input in a
+    # header (quotes / CR-LF could break or inject header fields).
+    name = filename or "download"
+    ascii_name = "".join(c if c.isascii() and c.isprintable() and c not in '"\\' else "_"
+                         for c in name)[:150] or "download"
+    headers["Content-Disposition"] = (
+        f'{"inline" if inline else "attachment"}; filename="{ascii_name}"; '
+        f"filename*=UTF-8''{quote(name[:150])}")
+    return Response(data, mimetype=mime if inline else "application/octet-stream", headers=headers)
 
 
 @bp.get("/files/v1/<file_id>/meta")
 def meta(file_id):
     ident = current_identity()
     with _db().session() as s:
-        return ok(_svc().meta(s, ident.roles, ident.user_id, file_id))
+        return ok(_svc().meta(s, ident, file_id))
 
 
 @bp.delete("/files/v1/<file_id>")

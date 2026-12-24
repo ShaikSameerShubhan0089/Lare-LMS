@@ -187,6 +187,8 @@ def attend():
     data = _parse(AttendIn, request.get_json(silent=True))
     with _db().session() as s:
         out, user_id, drive = _svc().attend(s, data)
+    if out.get("code_required"):
+        return ok(out)
     bus = current_app.extensions.get("bus")
     if bus and drive.get("id"):
         bus.publish("candidate.registered", {
@@ -200,7 +202,7 @@ def attend_resume():
     # Public (no login): Student ID + registered phone number -> a fresh session.
     data = _parse(ResumeAttendIn, request.get_json(silent=True))
     with _db().session() as s:
-        return ok(_svc().resume(s, data.student_id, data.phone))
+        return ok(_svc().resume(s, data.student_id, data.phone, data.code))
 
 
 @bp.post("/drive/v1/candidate/apply")

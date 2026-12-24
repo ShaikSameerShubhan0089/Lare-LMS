@@ -152,7 +152,14 @@ def drive_session():
     if not user_id:
         raise BadRequest("user_id required", code="user_id_required")
     with _db().session() as s:
-        return ok(_svc().drive_session(s, user_id))
+        out = _svc().drive_session(s, user_id, body.get("code"))
+    if out.get("code_required"):
+        # Delivered by email; never returned to the caller outside DEBUG.
+        raw, email = out.pop("_code"), out.pop("email")
+        _deliver("otp", email, raw)
+        if current_app.config["LARE"].DEBUG:
+            out["dev_code"] = raw
+    return ok(out)
 
 
 @bp.post("/internal/student-session")

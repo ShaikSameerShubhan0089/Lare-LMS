@@ -425,8 +425,8 @@ export const api = {
   // Walk-in drive registration — no emailed code. Returning students prove it's
   // them with the phone number they registered with.
   attendDrive: (body) => request("/drive/v1/attend", { method: "POST", auth: false, body }),
-  attendResume: (student_id, phone) =>
-    request("/drive/v1/attend/resume", { method: "POST", auth: false, body: { student_id, phone } }),
+  attendResume: (student_id, phone, code) =>
+    request("/drive/v1/attend/resume", { method: "POST", auth: false, body: { student_id, phone, code } }),
   apply: (drive_id, drive_role_id) =>
     request("/drive/v1/candidate/apply", { method: "POST", body: { drive_id, drive_role_id } }),
   myApplications: () => request("/drive/v1/candidate/applications"),

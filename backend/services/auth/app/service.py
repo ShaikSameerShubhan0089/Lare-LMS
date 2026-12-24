@@ -6,6 +6,8 @@ already-rotated (revoked) token revokes the whole family.
 """
 from __future__ import annotations
 
+import os
+
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
@@ -58,6 +60,12 @@ def _utcnow() -> datetime:
 # Passwordless Drive sessions may only ever be minted for plain candidates. An
 # account holding any other role (recruiter, admin, ...) must sign in normally.
 _DRIVE_ALLOWED_ROLES = {"student"}
+
+
+def _mask_email(email: str) -> str:
+    """a***@gmail.com: enough for the person to recognise their address."""
+    name, _, domain = (email or "").partition("@")
+    return f"{name[:1]}***@{domain}" if domain else "your email"
 _GOOGLE_JWKS = None
 
 
@@ -263,13 +271,24 @@ class AuthService:
         tokens = self._issue_tokens(s, user, device="drive")
         return {"user_id": user.id, "email": user.email, "full_name": user.full_name, **tokens}
 
-    def drive_session(self, s: Session, user_id: str) -> dict:
-        """Sign in an existing walk-in whose identity the candidate service has
-        already checked. Candidate-only, active Hire accounts only."""
+    def drive_session(self, s: Session, user_id: str, code: str | None = None) -> dict:
+        """Sign in an existing walk-in whose Student ID and phone the candidate
+        service has checked. Both can be known to a classmate, so the person must
+        also enter a one-time code sent to the account's email: without ``code``
+        this sends it and returns ``code_required``. DRIVE_SIGNIN_CODE=0 turns
+        the code off (a venue with no email delivery: Student ID + phone only).
+        Candidate-only, active Hire accounts only."""
         user = s.get(User, user_id)
         if (user is None or user.product != "hire" or user.status != "active"
                 or not self._is_candidate_only(s, user)):
             raise Unauthorized("Not a drive candidate account", code="invalid_candidate")
+        if os.getenv("DRIVE_SIGNIN_CODE", "1") == "1":
+            if not code:
+                raw = self._issue_verification(s, user, "otp", ttl_min=10, numeric=True)
+                return {"code_required": True, "email": user.email, "email_hint": _mask_email(user.email),
+                        "_code": raw}
+            self._check_otp_attempts(user.id)
+            self._consume_verification(s, "otp", code.strip(), user_id=user.id)
         self.assign_role(s, user.id, "student", None)
         s.flush()
         tokens = self._issue_tokens(s, user, device="drive")
