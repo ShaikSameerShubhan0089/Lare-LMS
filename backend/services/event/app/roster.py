@@ -603,3 +603,99 @@ def decide_request(s: Session, c: Ctx, req_id: str, data) -> dict:
     messaging.notify(s, r.user_id, ev.id, f"Your request to join {ev.name} was {r.status}",
                      data.reason, f"/wem/events/{ev.id}")
     return {"id": r.id, "status": r.status}
+
+
+# ---------------------------------------------------------------- walk-in (colleges without an MOU)
+def _walkin_open(ev: Event) -> None:
+    if not settings_of(ev).get("walkin"):
+        raise Forbidden("This event takes only students on its roster", code="WALKIN_OFF")
+    if ev.state in ("draft", "closed"):
+        raise conflict("REGISTRATION_CLOSED", "Registration is not open for this event")
+
+
+def walkin_start(s: Session, ev: Event, data, caller_user_id: str | None) -> dict:
+    """A student not on the roster registers themselves: we hold their details
+    and email a code; nothing is added until they enter it. A roll number that
+    is already on the roster goes the usual way (code to the roster email)."""
+    _walkin_open(ev)
+    roll = norm_roll(data.roll_no)
+    if roll_o_flag(roll):
+        raise BadRequest("Letter O where a digit is expected in the roll number", code="ROLL_LETTER_O")
+    email = data.email.strip().lower()
+    if not _EMAIL.match(email):
+        raise BadRequest("Invalid email", code="BAD_EMAIL")
+    st = s.execute(select(Student).where(Student.college_id == ev.college_id, Student.roll_no == roll,
+                                         Student.deleted_at.is_(None))).scalar_one_or_none()
+    if st:
+        en = s.execute(select(Enrollment).where(Enrollment.event_id == ev.id,
+                                                Enrollment.student_id == st.id)).scalar_one_or_none()
+        if en and en.status != "removed":
+            return {**claim_start(s, ev, roll, caller_user_id), "on_roster": True}
+        if st.email.lower() != email:
+            # The roll number belongs to someone the college already knows: the
+            # code must go to that person's email, never to a new one.
+            raise conflict("ROLL_TAKEN", "This roll number is registered with another email; ask the organisers")
+    from .models import WalkinOtp
+    limit = int(rules_of(ev).get("otp_per_hour") or 5)
+    recent = s.execute(select(func.count(WalkinOtp.id)).where(
+        WalkinOtp.event_id == ev.id, WalkinOtp.email == email,
+        WalkinOtp.created_at >= now() - timedelta(hours=1))).scalar_one()
+    if recent >= limit:
+        raise TooManyRequests("Too many codes requested; try again in an hour", code="OTP_LIMIT")
+    code = otp6()
+    details = {"roll_no": roll, "full_name": data.full_name.strip(), "branch": (data.branch or "").strip() or None,
+               "year": data.year, "section": (data.section or "").strip() or None, "phone": data.phone.strip()}
+    s.add(WalkinOtp(event_id=ev.id, email=email, details=details, code_hash=hash_code(code),
+                    expires_at=now() + timedelta(minutes=10)))
+    clients.send_email(email, "wem_claim_otp", {"name": details["full_name"], "code": code,
+                                                "event": ev.name, "roll_no": roll})
+    out = {"sent_to": mask_email(email), "on_roster": False}
+    if current_app.config["LARE"].DEBUG:
+        out["dev_code"] = code
+    return out
+
+
+def walkin_verify(s: Session, ev: Event, email: str, code: str, caller_user_id: str | None) -> dict:
+    """The code is right: add the student to the college roster and this event,
+    then sign them in exactly as a roster claim does."""
+    from .core import aware
+    from .models import WalkinOtp
+    _walkin_open(ev)
+    email = email.strip().lower()
+    w = s.execute(select(WalkinOtp).where(WalkinOtp.event_id == ev.id, WalkinOtp.email == email,
+                                          WalkinOtp.used_at.is_(None))
+                  .order_by(WalkinOtp.created_at.desc()).limit(1)).scalar_one_or_none()
+    if not w or aware(w.expires_at) < now():
+        raise conflict("OTP_EXPIRED", "The code has expired; request a new one")
+    if w.attempts >= 5:
+        raise TooManyRequests("Too many wrong codes; request a new one", code="OTP_LOCKED")
+    if w.code_hash != hash_code(code.strip()):
+        w.attempts += 1
+        s.commit()   # keep the failed attempt even though we raise
+        raise BadRequest("Wrong code", code="OTP_WRONG")
+    w.used_at = now()
+    d = w.details or {}
+    st = s.execute(select(Student).where(Student.college_id == ev.college_id, Student.roll_no == d["roll_no"],
+                                         Student.deleted_at.is_(None))).scalar_one_or_none()
+    if st and st.email.lower() != email:
+        raise conflict("ROLL_TAKEN", "This roll number is registered with another email; ask the organisers")
+    if not st:
+        st = Student(college_id=ev.college_id, roll_no=d["roll_no"], full_name=d["full_name"], branch=d.get("branch"),
+                     year=d.get("year"), section=d.get("section"), email=email, phone=d.get("phone") or "")
+        s.add(st)
+        s.flush()
+        audit(s, caller_user_id or "walkin", ev.id, "student", st.id, "create", None,
+              snap(st, ["roll_no", "full_name", "branch", "year", "section"]), "walk-in registration")
+    en = s.execute(select(Enrollment).where(Enrollment.event_id == ev.id,
+                                            Enrollment.student_id == st.id)).scalar_one_or_none()
+    if not en:
+        s.add(Enrollment(event_id=ev.id, student_id=st.id, status="invited"))
+    elif en.status == "removed":
+        raise Forbidden("The organisers removed you from this event", code="REMOVED")
+    s.flush()
+    # The email is proven: hand over to the roster claim with a one-time code.
+    inner = otp6()
+    s.add(ClaimOtp(student_id=st.id, event_id=ev.id, code_hash=hash_code(inner),
+                   expires_at=now() + timedelta(minutes=2)))
+    s.flush()
+    return claim_verify(s, ev, st.roll_no, inner, caller_user_id)

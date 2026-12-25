@@ -35,6 +35,9 @@ ROLES = [
     ("trainer",       "Trainer / mentor (LMS).",                                      "section"),
     ("faculty",       "Faculty — teaches and assesses the classes assigned to them.", "section"),
     ("recruiter",     "Recruiter / interviewer (Drive).",                             "self"),
+    # Reach is "self": an outreach person sees nothing platform-wide. The events
+    # service lets them run colleges that have not signed an MOU, and only those.
+    ("outreach",      "LARE outreach — runs workshops at colleges without an MOU.",   "self"),
     ("student",       "Learner / candidate.",                                         "self"),
 ]
 

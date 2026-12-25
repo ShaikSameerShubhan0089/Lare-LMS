@@ -12,6 +12,7 @@ from ..models import Event, EventSession
 from ..schemas import (
     AssetIn, ClaimStartIn, ClaimVerifyIn, CloneIn, ConfirmIn, CoordinatorsIn, DecisionIn, EventIn,
     EventPatch, NameConfirmIn, NotListedIn, PhotoCaptionIn, PhotoIn, RoleIn, RosterEditIn, RosterRowIn, RubricIn,
+    WalkinStartIn, WalkinVerifyIn,
     SessionPatch, SessionsIn, StaffIn, StaffPatch,
 )
 from ._common import P, body, bp, ctx, ctx_for, ident, optional_identity, parse, session
@@ -422,6 +423,25 @@ def claim_verify(code):
     with session() as s:
         return ok(roster.claim_verify(s, _event_by_code(s, code), data.roll_no, data.code,
                                       who.user_id if who else None))
+
+
+@bp.post(P + "/public/events/<code>/walkin/start")
+def walkin_start(code):
+    """A student not on the roster registers themselves (events with walk-in on,
+    such as workshops at colleges without an MOU)."""
+    data = parse(WalkinStartIn)
+    who = optional_identity()
+    with session() as s:
+        return ok(roster.walkin_start(s, _event_by_code(s, code), data, who.user_id if who else None))
+
+
+@bp.post(P + "/public/events/<code>/walkin/verify")
+def walkin_verify(code):
+    data = parse(WalkinVerifyIn)
+    who = optional_identity()
+    with session() as s:
+        return ok(roster.walkin_verify(s, _event_by_code(s, code), data.email, data.code,
+                                       who.user_id if who else None))
 
 
 @bp.get(P + "/invite/<code>/status")

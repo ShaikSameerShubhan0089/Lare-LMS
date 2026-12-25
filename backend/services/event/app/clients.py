@@ -89,6 +89,15 @@ def college_branches(college_id: str) -> list[dict] | None:
     return rows if isinstance(rows, list) else None
 
 
+def adopt_college(college_id: str, name: str, address: str | None, mou_ref: str | None,
+                  branches: list[dict]) -> dict:
+    """Create the partner college (same id, same department ids) when a college
+    without an MOU signs it. Raises when the institution service refuses."""
+    return _data(_C.post("lms-institution", "/lms/v1/internal/colleges/adopt",
+                         {"id": college_id, "name": name, "address": address, "mou_ref": mou_ref,
+                          "branches": branches})) or {}
+
+
 def _find_user_row(email: str, product: str = "learn") -> dict | None:
     from urllib.parse import quote
     try:

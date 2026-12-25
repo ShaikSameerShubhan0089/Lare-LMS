@@ -2,6 +2,8 @@
 // LARE admins manage any college; a Principal, Dean or college admin manages their own,
 // including HODs, cell chairpersons and the IQAC coordinator. An HOD manages the
 // faculty of their own department.
+// Embedded (`fixed`) it shows one college, e.g. a college without an MOU on its
+// outreach page, where the Principal and Dean are added here too (`outreach`).
 import { useState } from "react";
 import { Upload } from "lucide-react";
 import { api, wem } from "../../lib/api.js";
@@ -57,12 +59,12 @@ function Department({ departments, value, onChange, disabled }) {
   );
 }
 
-export default function Staff() {
-  const colleges = useLoad(() => api.colleges().catch(() => []));
+export default function Staff({ fixed, outreach = false }) {
+  const colleges = useLoad(() => (fixed ? Promise.resolve([fixed]) : api.colleges().catch(() => [])), [fixed?.id]);
   const cr = useLoad(() => wem.get("/me/creatable").catch(() => null));
   const named = Array.isArray(colleges.data) ? colleges.data : colleges.data?.items || [];
   const nameOf = (id) => named.find((c) => c.id === id)?.name;
-  const list = cr.data?.any_college
+  const list = fixed ? [fixed] : cr.data?.any_college
     ? named
     : (cr.data?.colleges || []).filter((c) => c.head || c.hod).map((c) => ({ id: c.college_id, name: nameOf(c.college_id) || c.college_id }));
   const catalogue = cr.data?.cells || [];
@@ -73,7 +75,7 @@ export default function Staff() {
   const head = !!scope.data?.head;
   const departments = scope.data?.departments || [];
   const { busy, msg, run } = useAction();
-  const blank = { full_name: "", college_email: "", phone: "", department: "", designation: "", is_hod: false, is_iqac: false, cells: [] };
+  const blank = { full_name: "", college_email: "", phone: "", department: "", designation: "", is_hod: false, is_iqac: false, cells: [], head_role: "" };
   const [f, setF] = useState(blank);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const dept = f.department || (!head && departments.length === 1 ? departments[0].code : "");
@@ -87,7 +89,7 @@ export default function Staff() {
   const editable = (s) => head || s.can_edit;
 
   if (cr.loading || colleges.loading) return <Loading />;
-  if (!cr.data?.any_college && !list.length) {
+  if (!fixed && !cr.data?.any_college && !list.length) {
     return (
       <div>
         <PageHeader title="College staff" />
@@ -98,7 +100,7 @@ export default function Staff() {
 
   return (
     <div>
-      <PageHeader title={head || scope.loading ? "College staff" : "Department staff"}
+      {!fixed && <PageHeader title={head || scope.loading ? "College staff" : "Department staff"}
         subtitle={head
           ? "HODs, cell chairpersons, the IQAC coordinator and faculty who run activities. Each gets a LARE Learn account bound to their department."
           : `Faculty of ${departments.map((d) => d.code).join(", ") || "your department"}. The Principal, Dean or college admin appoint HODs, cell chairpersons and the IQAC coordinator.`}
@@ -108,7 +110,7 @@ export default function Staff() {
             <Select value={college} onChange={(e) => setCid(e.target.value)}>{list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
           ) : <Input placeholder="College ID" value={cid} onChange={(e) => setCid(e.target.value)} />
         ) : <span className="text-sm font-semibold text-slate-700">{collegeName}</span>
-      } />
+      } />}
       {scope.data && (
       <Card className="p-5 mb-6">
         <Section title={head ? "Add staff" : "Add faculty to your department"}>
@@ -118,7 +120,16 @@ export default function Staff() {
             <Field label="Phone"><Input value={f.phone} onChange={set("phone")} /></Field>
             <Field label="Department"><Department departments={departments} value={dept} disabled={!head && departments.length === 1} onChange={(v) => setF({ ...f, department: v })} /></Field>
             <Field label="Designation"><Input value={f.designation} onChange={set("designation")} /></Field>
-            {head && (
+            {head && outreach && (
+              <Field label="College role">
+                <Select value={f.head_role} onChange={set("head_role")}>
+                  <option value="">Staff member</option>
+                  <option value="principal">Principal</option>
+                  <option value="dean">Dean</option>
+                </Select>
+              </Field>
+            )}
+            {head && !f.head_role && (
               <div className="flex flex-col gap-1 mt-6 text-sm">
                 <label className="flex items-center gap-2"><input type="checkbox" checked={f.is_hod} onChange={set("is_hod")} /> Head of department</label>
                 <label className="flex items-center gap-2"><input type="checkbox" checked={f.is_iqac} onChange={set("is_iqac")} /> IQAC coordinator</label>
@@ -132,7 +143,7 @@ export default function Staff() {
             </div>
           )}
           <div className="flex flex-wrap gap-3 mt-3 items-center">
-            <Button size="sm" disabled={busy || !college || !f.full_name || !f.college_email || (f.is_hod && !dept)} onClick={() => run(async () => { const r = await wem.post(`/colleges/${college}/staff`, { staff: [{ ...f, department: dept }], college_name: collegeName }); staff.reload(); setF({ ...blank, department: f.department }); return r; }).then((r) => r && alert(show(r)))}>Add</Button>
+            <Button size="sm" disabled={busy || !college || !f.full_name || !f.college_email || (f.is_hod && !dept)} onClick={() => run(async () => { const r = await wem.post(`/colleges/${college}/staff`, { staff: [{ ...f, department: dept, head_role: f.head_role || null }], college_name: collegeName }); staff.reload(); setF({ ...blank, department: f.department }); return r; }).then((r) => r && alert(show(r)))}>Add</Button>
             <label className="inline-flex items-center gap-1 text-sm font-semibold text-brand-600 cursor-pointer">
               <Upload size={14} /> Upload CSV
               <input type="file" accept=".csv" className="hidden" onChange={async (e) => { const file = e.target.files[0]; if (!file) return; const r = await run(async () => wem.post(`/colleges/${college}/staff`, { csv_text: await readFile(file, "text"), college_name: collegeName })); if (r) { staff.reload(); alert(show(r)); } }} />
@@ -151,7 +162,7 @@ export default function Staff() {
         <Section title="Staff">
           {staff.loading ? <Loading /> : (
             <Table head={["Name", "Email", "Department", "HOD", "IQAC", "Cells", "Status", ""]} rows={(staff.data || []).map((s) => [
-              <span key="n">{s.full_name}<span className="block text-xs text-slate-500">{s.designation}</span></span>,
+              <span key="n">{s.full_name}{s.head_role && <Badge tone="amber" className="ml-1.5 capitalize">{s.head_role}</Badge>}<span className="block text-xs text-slate-500">{s.designation}</span></span>,
               s.college_email || <span key="e" className="text-slate-400">-</span>,
               head && departments.length
                 ? <Department key="d" departments={departments} value={s.department || ""} onChange={(v) => v !== (s.department || "") && patch(s, { department: v })} />

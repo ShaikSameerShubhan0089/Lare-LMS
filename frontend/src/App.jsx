@@ -99,7 +99,10 @@ const WemSignatures = lazy(() => import("./pages/wem/Signatures.jsx"));
 const WemVerify = lazy(() => import("./pages/wem/Verify.jsx"));
 const WemShowcase = lazy(() => import("./pages/wem/Showcase.jsx"));
 const WemIdeas = lazy(() => import("./pages/wem/IdeaBank.jsx"));
+const OutreachColleges = lazy(() => import("./pages/outreach/Colleges.jsx"));
+const OutreachCollege = lazy(() => import("./pages/outreach/College.jsx"));
 import { AppShell } from "./components/layout/AppShell.jsx";
+import { useOutreach } from "./lib/outreach.js";
 
 // Pages load on demand (code splitting): a student never downloads the recruiter
 // or admin consoles, and the first page paints sooner.
@@ -114,6 +117,7 @@ function PageLoading() {
 function Protected({ children, product, bare, roles, skipGate }) {
   const { user, loading } = useAuth();
   const loc = useLocation();
+  const outreach = useOutreach(product === "lms" ? user : null);
   if (loading)
     return <div className="min-h-screen grid place-items-center text-slate-400">Loading…</div>;
   // Separate logins per product — bounce to the matching one.
@@ -128,6 +132,13 @@ function Protected({ children, product, bare, roles, skipGate }) {
     return <ConsentGate product={product === "drive" ? "drive" : "lms"} />;
   if (roles?.length && !(user.roles || []).some((r) => roles.includes(r)))
     return <Navigate to={product === "lms" ? "/lms" : "/drive"} replace />;
+  // A college without an MOU uses only Workshops & Events; LARE outreach staff
+  // with no other role start at their colleges.
+  if (product === "lms" && !skipGate) {
+    if (outreach?.outreach_only) return <Navigate to="/wem" replace />;
+    const mine = user.roles || [];
+    if (mine.length && mine.every((r) => r === "outreach")) return <Navigate to="/outreach" replace />;
+  }
   // LMS Access Gate — a student must present their class Access ID this session
   // before entering the learning environment. Staff/admins are exempt.
   if (product === "lms" && !skipGate) {
@@ -159,7 +170,7 @@ const ACCESS_ROLES = ["super_admin", "company_admin", "college_admin", "tpo", "t
 // route gate on top of that.
 const PLATFORM_ADMIN = ["super_admin", "company_admin"];
 // Poster Studio: LARE and college staff, never students (each college sees only its own).
-const STUDIO_ROLES = [...PLATFORM_ADMIN, "principal", "dean", "college_admin", "hod", "tpo", "faculty", "trainer"];
+const STUDIO_ROLES = [...PLATFORM_ADMIN, "principal", "dean", "college_admin", "hod", "tpo", "faculty", "trainer", "outreach"];
 
 const lms = (el) => <Protected product="lms">{el}</Protected>;
 const lmsStaff = (el) => (
@@ -264,6 +275,9 @@ export default function App() {
       <Route path="/wem/sessions/:sid/screen" element={wemBare(<WemQrScreen />)} />
       <Route path="/wem/staff" element={<Protected product="lms" skipGate roles={[...PLATFORM_ADMIN, "principal", "dean", "college_admin", "hod"]}><WemStaff /></Protected>} />
       <Route path="/wem/iqac" element={wemPage(<WemIqac />)} />
+      {/* Colleges without an MOU: LARE outreach staff, and each college's own people. */}
+      <Route path="/outreach" element={wemPage(<OutreachColleges />)} />
+      <Route path="/outreach/:id" element={wemPage(<OutreachCollege />)} />
       <Route path="/wem/studio" element={<Protected product="lms" skipGate roles={STUDIO_ROLES}><WemStudio /></Protected>} />
       <Route path="/wem/studio/posters/:id" element={<Protected product="lms" skipGate roles={STUDIO_ROLES}><WemPosterEditor /></Protected>} />
       <Route path="/wem/signatures" element={<Protected product="lms" skipGate roles={["super_admin"]}><WemSignatures /></Protected>} />

@@ -14,8 +14,9 @@ from lare_common.errors import BadRequest, Forbidden, NotFound
 
 from . import clients, messaging
 from .core import (
-    DEFAULT_RUBRIC, PLATFORM_ADMIN, STATES, Ctx, audit, conflict, get_event, iso, need_reason,
-    now, on_enter_state, parse_dt, random_code, rules_of, settings_of, snap, state_idx,
+    DEFAULT_RUBRIC, OUTREACH_ROLE, PLATFORM_ADMIN, STATES, Ctx, audit, branches_of, conflict, get_event, iso,
+    is_outreach_college, need_reason, now, on_enter_state, outreach_college_ids, parse_dt, random_code, rules_of, runs_outreach,
+    settings_of, snap, state_idx,
 )
 from .models import (
     Attendance, CertAsset, CollegeStaff, Enrollment, Event, EventPhoto, EventRole, EventSession,
@@ -100,6 +101,13 @@ def creatable(s: Session, user_id: str, platform_roles: list[str], college_ids) 
     if PLATFORM_ADMIN.intersection(platform_roles or []):
         return {"any_college": True, "colleges": [], "types": all_types, "cells": AT.cells_catalogue()}
     out = []
+    if OUTREACH_ROLE in (platform_roles or []):
+        from .models import OutreachCollege
+        for oc in s.execute(select(OutreachCollege).where(OutreachCollege.status == "outreach")
+                            .order_by(OutreachCollege.name)).scalars():
+            out.append({"college_id": oc.id, "name": oc.name, "head": True, "hod": False, "departments": [],
+                        "cells": [], "iqac": False, "cell_types": [], "types": all_types,
+                        "needs_approval": False, "branches": None, "as": "outreach", "outreach": True})
     for cid, a in institution_access(s, user_id, platform_roles, college_ids).items():
         if a["head"]:
             out.append({**a, "types": all_types, "needs_approval": False, "branches": None, "as": "college"})
@@ -117,7 +125,7 @@ def _creator_rule(s: Session, actor: str, platform_roles: list[str], college_ids
     """(approval_status, created_as) for a new event, or Forbidden."""
     from . import activity_types as AT
     from .core import institution_access
-    if PLATFORM_ADMIN.intersection(platform_roles or []):
+    if PLATFORM_ADMIN.intersection(platform_roles or []) or runs_outreach(s, platform_roles, data.college_id):
         return None, "LARE"
     a = institution_access(s, actor, platform_roles, college_ids).get(data.college_id)
     if not a:
@@ -145,6 +153,12 @@ def _creator_rule(s: Session, actor: str, platform_roles: list[str], college_ids
 
 def create_event(s: Session, actor: str, platform_roles: list[str], data, college_ids=None) -> Event:
     approval, created_as = _creator_rule(s, actor, platform_roles, college_ids, data)
+    if is_outreach_college(s, data.college_id):
+        from .models import OutreachCollege
+        data.college_name = s.get(OutreachCollege, data.college_id).name
+        # Students of a college without an MOU are not in the LMS yet: let them
+        # register themselves through the invite link unless the organisers say no.
+        data.settings = {"walkin": True, **(data.settings or {})}
     prefix = (data.code_prefix or re.sub(r"[^A-Z0-9]", "", data.name.upper())[:6] or "EVT")
     ev = Event(college_id=data.college_id, college_name=data.college_name, name=data.name.strip(),
                type=data.type, branches=[b.strip() for b in data.branches if b.strip()],
@@ -314,6 +328,8 @@ def list_events(s: Session, user_id: str, platform_roles: list[str], college_ids
         conds = [Event.id.in_(role_ids), Event.id.in_(stud)]
         for st in hod_colleges:
             conds.append(Event.college_id == st.college_id)
+        if OUTREACH_ROLE in (platform_roles or []):
+            conds.append(Event.college_id.in_(outreach_college_ids(s)))
         for cid, a in acc.items():
             if a["head"] or a["iqac"]:
                 conds.append(Event.college_id == cid)
@@ -553,7 +569,8 @@ def staff_out(st: CollegeStaff, full: bool = True) -> dict:
     return {"id": st.id, "user_id": st.user_id, "college_id": st.college_id, "full_name": st.full_name,
             "college_email": st.college_email if full else None, "phone": st.phone if full else None,
             "department": st.department, "branch_id": st.branch_id, "designation": st.designation,
-            "is_hod": st.is_hod, "cells": list(st.cells or []), "is_iqac": bool(st.is_iqac), "status": st.status}
+            "is_hod": st.is_hod, "cells": list(st.cells or []), "is_iqac": bool(st.is_iqac), "status": st.status,
+            "head_role": st.head_role}
 
 
 # Who manages the staff directory:
@@ -599,7 +616,7 @@ def staff_scope(s: Session, user_id: str, platform_roles: list[str], college_id:
     department binding."""
     from .core import HEAD_ROLES
     roles = set(platform_roles or [])
-    if PLATFORM_ADMIN & roles:
+    if PLATFORM_ADMIN & roles or runs_outreach(s, roles, college_id):
         return {"head": True}
     if college_id not in (college_ids or []):
         return None
@@ -611,7 +628,7 @@ def staff_scope(s: Session, user_id: str, platform_roles: list[str], college_id:
     if "hod" not in roles and not mine:
         return None
     if branches is False:
-        branches = clients.college_branches(college_id)
+        branches = branches_of(s, college_id)
     for b in branches or []:
         if "hod" in roles and b["id"] in (branch_ids or []):
             mine.append(b.get("code") or b.get("name"))
@@ -625,7 +642,7 @@ def staff_scope(s: Session, user_id: str, platform_roles: list[str], college_id:
 def staff_scope_out(s: Session, user_id: str, platform_roles: list[str], college_id: str, college_ids=None,
                     branch_ids=None) -> dict:
     """What the caller may do in the staff directory, and the college's departments."""
-    branches = clients.college_branches(college_id)
+    branches = branches_of(s, college_id)
     sc = staff_scope(s, user_id, platform_roles, college_id, college_ids, branch_ids, branches)
     if not sc:
         raise Forbidden("Only the Principal, Dean, college admin or an HOD manage the college staff", code="FORBIDDEN_ROLE")
@@ -671,7 +688,7 @@ def add_staff(s: Session, actor: str, platform_roles: list[str], college_id: str
     sc = _require_scope(s, actor, platform_roles, college_id, college_ids, branch_ids)
     branches = sc.get("branches", False)
     if branches is False:
-        branches = clients.college_branches(college_id)
+        branches = branches_of(s, college_id)
     made, errors = [], []
     seen = set()
     for i, row in enumerate(rows, start=1):
@@ -684,8 +701,13 @@ def add_staff(s: Session, actor: str, platform_roles: list[str], college_id: str
             continue
         seen.add(email)
         dept = row.department
+        head_role = getattr(row, "head_role", None)
+        if head_role and not is_outreach_college(s, college_id):
+            errors.append({"row": i, "error": "A partner college's Principal and Dean are added in User Management",
+                           "email": email})
+            continue
         if not sc["head"]:
-            if row.is_hod or row.is_iqac or row.cells:
+            if row.is_hod or row.is_iqac or row.cells or head_role:
                 errors.append({"row": i, "error": HEADS_ONLY, "email": email})
                 continue
             if not (dept or "").strip() and len(sc["departments"]) == 1:
@@ -710,9 +732,11 @@ def add_staff(s: Session, actor: str, platform_roles: list[str], college_id: str
         st = CollegeStaff(college_id=college_id, full_name=row.full_name.strip(), college_email=email,
                           phone=row.phone, department=dept, branch_id=branch_id,
                           designation=row.designation, is_hod=row.is_hod, status="invited",
-                          cells=_clean_cells(getattr(row, "cells", None)), is_iqac=bool(getattr(row, "is_iqac", False)))
-        st.user_id = clients.ensure_staff_account(email, st.full_name, "hod" if st.is_hod else "faculty",
-                                                  college_id, branch_id=branch_id)
+                          cells=_clean_cells(getattr(row, "cells", None)), is_iqac=bool(getattr(row, "is_iqac", False)),
+                          head_role=head_role)
+        st.user_id = clients.ensure_staff_account(email, st.full_name,
+                                                  head_role or ("hod" if st.is_hod else "faculty"),
+                                                  college_id, branch_id=None if head_role else branch_id)
         s.add(st)
         s.flush()
         if st.user_id:
@@ -770,7 +794,7 @@ def update_staff(s: Session, actor: str, platform_roles: list[str], staff_id: st
     was = (bool(st.is_hod), st.branch_id)
     if data.department is not None:
         if branches is False:
-            branches = clients.college_branches(st.college_id)
+            branches = branches_of(s, st.college_id)
         st.department, st.branch_id = _resolve_department(data.department, branches)
     for f in ("full_name", "phone", "designation", "is_hod", "is_iqac"):
         v = getattr(data, f, None)
@@ -952,6 +976,9 @@ def public_page(s: Session, invite_code: str) -> dict:
             "start_date": ev.start_date, "end_date": ev.end_date, "venue": ev.venue,
             "description": ev.description, "state": ev.state, "invite_code": ev.invite_code,
             "branches": ev.branches or [],
+            "walkin": bool(settings_of(ev).get("walkin")),
+            "departments": [b.get("code") or b.get("name") for b in branches_of(s, ev.college_id) or []]
+            if settings_of(ev).get("walkin") else [],
             "rules": {k: r.get(k) for k in ("team_min", "team_max", "team_lock_at", "project_lock_at",
                                             "submission_deadline", "min_attendance_pct",
                                             "checkin_window_min")},

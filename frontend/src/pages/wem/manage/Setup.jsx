@@ -74,7 +74,8 @@ function DetailsCard({ ev, reload, admin }) {
     geo_lat: r.geo?.lat ?? "", geo_lng: r.geo?.lng ?? "", geo_radius: r.geo?.radius_m ?? "",
   });
   const [settings, setSettings] = useState({ student_dm: ev.settings?.student_dm !== false, require_roster_approval: !!ev.settings?.require_roster_approval, quiz_open: !!ev.settings?.quiz_open,
-    pre_test_open: !!ev.settings?.pre_test_open, post_test_open: !!ev.settings?.post_test_open, post_needs_pre: ev.settings?.post_needs_pre !== false });
+    pre_test_open: !!ev.settings?.pre_test_open, post_test_open: !!ev.settings?.post_test_open, post_needs_pre: ev.settings?.post_needs_pre !== false,
+    walkin: !!ev.settings?.walkin });
   const { busy, msg, run } = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const setR = (k) => (e) => setRules({ ...rules, [k]: e.target.value });
@@ -117,6 +118,7 @@ function DetailsCard({ ev, reload, admin }) {
           <Field label="Venue longitude"><Input value={rules.geo_lng} onChange={setR("geo_lng")} /></Field>
           <Field label="Check-in radius (m)"><Input value={rules.geo_radius} onChange={setR("geo_radius")} /></Field>
           <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={settings.student_dm} onChange={(e) => setSettings({ ...settings, student_dm: e.target.checked })} /> Students may message each other directly</label>
+          <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={settings.walkin} onChange={(e) => setSettings({ ...settings, walkin: e.target.checked })} /> Students not on the roster may register themselves with the invite link (walk-in)</label>
           <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={settings.require_roster_approval} onChange={(e) => setSettings({ ...settings, require_roster_approval: e.target.checked })} /> HOD must approve the roster before registration</label>
           <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={settings.quiz_open} onChange={(e) => setSettings({ ...settings, quiz_open: e.target.checked })} /> Quiz open now</label>
           <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={settings.pre_test_open} onChange={(e) => setSettings({ ...settings, pre_test_open: e.target.checked })} /> Pre-test open now</label>

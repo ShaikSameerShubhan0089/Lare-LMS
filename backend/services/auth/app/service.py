@@ -37,7 +37,7 @@ from .models import (
 # ---------------------------------------------------------------------------
 GRANT_LADDER: dict[str, tuple[str, ...]] = {
     "company_admin": ("principal", "dean", "college_admin", "hod", "tpo",
-                      "faculty", "trainer", "recruiter", "student"),
+                      "faculty", "trainer", "recruiter", "student", "outreach"),
     "principal": ("dean", "college_admin", "hod", "tpo", "faculty", "student"),
     "dean": ("hod", "faculty", "student"),
     "college_admin": ("tpo", "faculty", "trainer", "student"),

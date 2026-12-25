@@ -136,6 +136,8 @@ class StaffIn(BaseModel):
     is_hod: bool = False
     cells: list[str] = []
     is_iqac: bool = False
+    # Only for a college without an MOU (outreach): its Principal or Dean.
+    head_role: Literal["principal", "dean"] | None = None
 
 
 class StaffPatch(BaseModel):
@@ -177,6 +179,21 @@ class ClaimStartIn(BaseModel):
 
 class ClaimVerifyIn(BaseModel):
     roll_no: str = Field(min_length=1, max_length=32)
+    code: str = Field(min_length=6, max_length=6)
+
+
+class WalkinStartIn(BaseModel):
+    roll_no: str = Field(min_length=1, max_length=32)
+    full_name: str = Field(min_length=2, max_length=255)
+    branch: str | None = Field(default=None, max_length=64)
+    year: int | None = Field(default=None, ge=1, le=6)
+    section: str | None = Field(default=None, max_length=16)
+    email: str = Field(min_length=5, max_length=255)
+    phone: str = Field(min_length=6, max_length=32)
+
+
+class WalkinVerifyIn(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
     code: str = Field(min_length=6, max_length=6)
 
 
@@ -627,3 +644,38 @@ class ApprovalIn(BaseModel):
 class VerifyIn(BaseModel):
     verified: bool = True
     note: str | None = Field(default=None, max_length=1000)
+
+
+# ---------------------------------------------------------------- outreach
+class OutreachPrincipalIn(BaseModel):
+    full_name: str = Field(min_length=2, max_length=255)
+    email: str = Field(min_length=5, max_length=255)
+    phone: str | None = Field(default=None, max_length=32)
+    designation: str | None = Field(default=None, max_length=128)
+
+
+class OutreachCollegeIn(BaseModel):
+    name: str = Field(min_length=2, max_length=255)
+    short_name: str | None = Field(default=None, max_length=32)
+    address: str | None = Field(default=None, max_length=512)
+    city: str | None = Field(default=None, max_length=128)
+    state: str | None = Field(default=None, max_length=64)
+    website: str | None = Field(default=None, max_length=255)
+    notes: str | None = Field(default=None, max_length=4000)
+    departments: list[str] = Field(default_factory=list, max_length=40)
+    principal: OutreachPrincipalIn
+
+
+class OutreachCollegePatch(BaseModel):
+    name: str | None = Field(default=None, max_length=255)
+    short_name: str | None = Field(default=None, max_length=32)
+    address: str | None = Field(default=None, max_length=512)
+    city: str | None = Field(default=None, max_length=128)
+    state: str | None = Field(default=None, max_length=64)
+    website: str | None = Field(default=None, max_length=255)
+    notes: str | None = Field(default=None, max_length=4000)
+    departments: list[str] | None = Field(default=None, max_length=40)
+
+
+class OutreachConvertIn(BaseModel):
+    mou_ref: str | None = Field(default=None, max_length=128)
