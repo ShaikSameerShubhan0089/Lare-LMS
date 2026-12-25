@@ -209,7 +209,7 @@ function WalkIn({ code, ev, user, onBack, onRoster, onJoined }) {
         <Field label="Year"><Input type="number" min={1} max={6} value={f.year} onChange={set("year")} required /></Field>
         <Field label="Section"><Input value={f.section} onChange={set("section")} /></Field>
         <Field label="Email"><Input type="email" value={f.email} onChange={set("email")} required /></Field>
-        <Field label="Phone"><Input value={f.phone} onChange={set("phone")} required minLength={6} /></Field>
+        <Field label="Mobile number"><Input type="tel" inputMode="tel" autoComplete="tel" placeholder="10-digit mobile" value={f.phone} onChange={set("phone")} required pattern="[+]?[0-9 -]{10,16}" title="Enter a 10-digit mobile number" /></Field>
         <div className="md:col-span-2 flex gap-2 items-center">
           <Button disabled={busy}>Send code</Button>
           <Button type="button" variant="ghost" onClick={onBack}>Back</Button>

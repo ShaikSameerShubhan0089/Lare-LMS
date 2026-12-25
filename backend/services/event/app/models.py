@@ -180,6 +180,9 @@ class Enrollment(_Stamped, Base):
     name_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
     consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # How the student came in: import (CSV/Excel), staff (added by hand),
+    # request ("I am not listed" approved) or form (registered themselves).
+    source: Mapped[str | None] = mapped_column(String(12))
 
 
 class ClaimOtp(_Stamped, Base):
