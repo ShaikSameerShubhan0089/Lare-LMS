@@ -181,7 +181,7 @@ def commit(s: Session, c: Ctx, body: dict) -> dict:
             st.deleted_at = None
         en = enrolled.get(st.id)
         if en is None:
-            en = Enrollment(event_id=ev.id, student_id=st.id,
+            en = Enrollment(event_id=ev.id, student_id=st.id, source="import",
                             status="claimed" if st.user_id else "invited",
                             claimed_at=now() if st.user_id else None)
             s.add(en)
@@ -219,7 +219,7 @@ def list_roster(s: Session, c: Ctx, q: str | None = None, status: str | None = N
         d = student_out(st, c)
         d.update({"enrollment_status": en.status, "name_confirmed": en.name_confirmed,
                   "consent": en.consent_at is not None, "team": team_of.get(st.id),
-                  "attendance": pct.get(st.id)})
+                  "attendance": pct.get(st.id), "source": en.source or "import"})
         out.append(d)
     return out
 
@@ -284,7 +284,7 @@ def add_student(s: Session, c: Ctx, data, reason: str | None) -> dict:
                      email=data.email.lower(), phone=data.phone)
         s.add(st)
         s.flush()
-    en = Enrollment(event_id=ev.id, student_id=st.id, status="claimed" if st.user_id else "invited")
+    en = Enrollment(event_id=ev.id, student_id=st.id, source="staff", status="claimed" if st.user_id else "invited")
     s.add(en)
     s.flush()
     if st.user_id:
@@ -591,7 +591,7 @@ def decide_request(s: Session, c: Ctx, req_id: str, data) -> dict:
         en = s.execute(select(Enrollment).where(Enrollment.event_id == ev.id,
                                                 Enrollment.student_id == st.id)).scalar_one_or_none()
         if not en:
-            en = Enrollment(event_id=ev.id, student_id=st.id)
+            en = Enrollment(event_id=ev.id, student_id=st.id, source="request")
             s.add(en)
         en.status, en.claimed_at = "claimed", now()
         s.flush()
@@ -624,6 +624,9 @@ def walkin_start(s: Session, ev: Event, data, caller_user_id: str | None) -> dic
     email = data.email.strip().lower()
     if not _EMAIL.match(email):
         raise BadRequest("Invalid email", code="BAD_EMAIL")
+    phone = re.sub(r"[^\d+]", "", data.phone or "")
+    if len(re.sub(r"\D", "", phone)) < 10:
+        raise BadRequest("Enter a 10-digit mobile number", code="BAD_PHONE")
     st = s.execute(select(Student).where(Student.college_id == ev.college_id, Student.roll_no == roll,
                                          Student.deleted_at.is_(None))).scalar_one_or_none()
     if st:
@@ -644,7 +647,7 @@ def walkin_start(s: Session, ev: Event, data, caller_user_id: str | None) -> dic
         raise TooManyRequests("Too many codes requested; try again in an hour", code="OTP_LIMIT")
     code = otp6()
     details = {"roll_no": roll, "full_name": data.full_name.strip(), "branch": (data.branch or "").strip() or None,
-               "year": data.year, "section": (data.section or "").strip() or None, "phone": data.phone.strip()}
+               "year": data.year, "section": (data.section or "").strip() or None, "phone": phone}
     s.add(WalkinOtp(event_id=ev.id, email=email, details=details, code_hash=hash_code(code),
                     expires_at=now() + timedelta(minutes=10)))
     clients.send_email(email, "wem_claim_otp", {"name": details["full_name"], "code": code,
@@ -689,7 +692,7 @@ def walkin_verify(s: Session, ev: Event, email: str, code: str, caller_user_id: 
     en = s.execute(select(Enrollment).where(Enrollment.event_id == ev.id,
                                             Enrollment.student_id == st.id)).scalar_one_or_none()
     if not en:
-        s.add(Enrollment(event_id=ev.id, student_id=st.id, status="invited"))
+        s.add(Enrollment(event_id=ev.id, student_id=st.id, status="invited", source="form"))
     elif en.status == "removed":
         raise Forbidden("The organisers removed you from this event", code="REMOVED")
     s.flush()

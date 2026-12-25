@@ -122,6 +122,8 @@ function RequestsCard({ ev, admin }) {
   );
 }
 
+const JOINED_BY = { import: "CSV import", staff: "Added by staff", request: "Request approved", form: "Registration form" };
+
 function ListCard({ ev, admin }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
@@ -156,9 +158,11 @@ function ListCard({ ev, admin }) {
         {edit && <StudentForm initial={edit} onSave={(f) => run(() => wem.patch(`/events/${ev.id}/roster/students/${edit.id}`, f), { onDone: () => { setEdit(null); list.reload(); } })} onCancel={() => setEdit(null)} needReason />}
         <Note msg={msg} />
         {list.loading ? <Loading /> : (
-          <Table head={["", "Roll", "Name", "Branch", "Status", "Team", "Attendance", ""]} rows={rows.map((r) => [
+          <Table head={["", "Roll", "Name", "Branch", "Email", "Phone", "Joined by", "Status", "Team", "Attendance", ""]} rows={rows.map((r) => [
             admin ? <input key="c" type="checkbox" aria-label={`Select ${r.roll_no}`} checked={sel.includes(r.id)} onChange={() => toggle(r.id)} /> : "",
             r.roll_no, <span key="n">{r.full_name}{r.active === false && <Badge tone="slate"> inactive</Badge>}</span>, r.branch,
+            r.email || "—", r.phone || "—",
+            <Badge key="j" tone={r.source === "form" ? "teal" : "slate"}>{JOINED_BY[r.source] || "CSV import"}</Badge>,
             <Badge key="s" tone={r.enrollment_status === "invited" ? "amber" : r.enrollment_status === "removed" ? "slate" : "teal"}>{r.enrollment_status === "invited" ? "not joined" : r.enrollment_status}</Badge>,
             r.team || "—",
             r.attendance ? <Pct key="p" value={r.attendance.pct} min={min} /> : "—",
