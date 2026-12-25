@@ -37,7 +37,7 @@ Use event "QA Bootcamp" created by the Principal of Aravalli (or super admin), b
 |---|---|---|---|
 | EV-020 | Principal | Manage → **Setup**: description, team size 2-4, minimum attendance 75 %, check-in window 15 min, venue location and radius (optional) → **Save**. | Saved after reload. |
 | EV-021 | Principal | **Setup → Sessions**: 2 days, 2 slots each (codes, start, end) → **Save** / **Add**. | Sessions listed in order; overlapping or end-before-start refused. |
-| EV-022 | Principal | **Setup → Marking rubric**: 3 criteria, weights 40/30/30 → save. Try weights that total 90. | 100 saved; 90 refused. |
+| EV-022 | Event Admin | **Setup → Marking rubric**: 3 criteria with max marks 40, 30, 30 → save. As coordinator try to change it. After a judge enters a mark (EV-072), try to change it again. | Saved; total shows 100. Coordinator refused. After marks exist: "Marks are already entered; the rubric is fixed". |
 | EV-023 | Principal | **Setup → Event staff**: add a LARE trainer as Trainer, a faculty as Event coordinator, another faculty as Mentor, another as Judge. | Each person now sees the event with their tabs only (see 7.2 of the guide). |
 | EV-024 | Coordinator | **Roster → Upload roster** with a CSV of 10 students (roll number, full name, branch, year, section, email, phone) → **Preview** → **Save 10 rows**. | Preview lists rows; Save adds them; Students list shows each with email, phone, **Joined by: CSV import**, status "not joined". |
 | EV-025 | Coordinator | Upload a CSV with one bad row (missing phone, letter O in the roll number, bad email). | Preview marks the bad rows with the reason; **Save** is not offered until all rows are valid; nothing is saved. |
