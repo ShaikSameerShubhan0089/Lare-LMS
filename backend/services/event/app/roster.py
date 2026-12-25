@@ -413,7 +413,12 @@ def claim_verify(s: Session, ev: Event, roll_no: str, code: str, caller_user_id:
         if not user_id:
             raise conflict("SIGNIN_FAILED", "Could not sign you in; try again")
         if st.user_id and st.user_id != user_id:
-            raise conflict("ROLL_ALREADY_CLAIMED", "This roll number is already claimed by another account")
+            # The code went to the roster email, so this person owns it: move
+            # the roll number to the account for that email (it was linked to
+            # some other account, e.g. a staff member signed in while testing).
+            audit(s, user_id, ev.id, "student", st.id, "relink", {"user_id": st.user_id},
+                  {"user_id": user_id}, "signed in with the code sent to the roster email")
+            st.user_id = None
     first = st.user_id is None
     st.user_id = user_id
     s.flush()

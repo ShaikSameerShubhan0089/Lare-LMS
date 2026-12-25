@@ -406,12 +406,21 @@ def public_event(code):
         return ok(setup.public_page(s, code))
 
 
+def _student_caller(who):
+    """The signed-in account a roster entry may be linked to: a student's own.
+    A staff member testing the invite link in their browser is treated as
+    signed out, so the student gets an account of their own."""
+    if who and set(who.roles or []) <= {"student", "candidate"}:
+        return who.user_id
+    return None
+
+
 @bp.post(P + "/public/events/<code>/claim/start")
 def claim_start(code):
     data = parse(ClaimStartIn)
     who = optional_identity()
     with session() as s:
-        return ok(roster.claim_start(s, _event_by_code(s, code), data.roll_no, who.user_id if who else None))
+        return ok(roster.claim_start(s, _event_by_code(s, code), data.roll_no, _student_caller(who)))
 
 
 @bp.post(P + "/public/events/<code>/claim/verify")
@@ -422,7 +431,7 @@ def claim_verify(code):
     who = optional_identity()
     with session() as s:
         return ok(roster.claim_verify(s, _event_by_code(s, code), data.roll_no, data.code,
-                                      who.user_id if who else None))
+                                      _student_caller(who)))
 
 
 @bp.post(P + "/public/events/<code>/walkin/start")
@@ -432,7 +441,7 @@ def walkin_start(code):
     data = parse(WalkinStartIn)
     who = optional_identity()
     with session() as s:
-        return ok(roster.walkin_start(s, _event_by_code(s, code), data, who.user_id if who else None))
+        return ok(roster.walkin_start(s, _event_by_code(s, code), data, _student_caller(who)))
 
 
 @bp.post(P + "/public/events/<code>/walkin/verify")
@@ -441,7 +450,7 @@ def walkin_verify(code):
     who = optional_identity()
     with session() as s:
         return ok(roster.walkin_verify(s, _event_by_code(s, code), data.email, data.code,
-                                       who.user_id if who else None))
+                                       _student_caller(who)))
 
 
 @bp.get(P + "/invite/<code>/status")

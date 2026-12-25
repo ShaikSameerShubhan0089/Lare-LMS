@@ -1,0 +1,4 @@
+id,result,user,actual,error_text,url,screenshot,severity
+LN-001,PASS,student.cse3@example.edu,,,,,
+EV-004,FAIL,hod.cse@example.edu,"Registration opened although the Principal had not approved","",/wem/events/<id>/manage?tab=setup,ev-004.png,critical
+NEW-1,FAIL,principal@example.edu,"Dashboard tiles show NaN","",/lms/institution-analytics,new-1.png,minor
