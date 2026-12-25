@@ -1,5 +1,7 @@
 // Public invite page (/wem/join/:code): event details, roll-number claim with an
-// emailed code (FR-ONB-1/2), and "I am not listed" (FR-ONB-4).
+// emailed code (FR-ONB-1/2), and "I am not listed" (FR-ONB-4). When the event
+// takes walk-ins (workshops at colleges without an MOU), a student who is not
+// on the roster registers here and proves their email with a code.
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CalendarDays, MapPin, ShieldCheck } from "lucide-react";
@@ -97,13 +99,26 @@ export default function Join() {
           {msg && !msg.ok && ["ROLL_NOT_FOUND", "STUDENT_NOT_FOUND", "NOT_IN_ROSTER"].includes(msg.code) && (
             <p className="text-sm mt-2">Not on the list? <button type="button" className="text-brand-600 font-semibold" onClick={() => setNotListed(true)}>Ask to be added</button></p>
           )}
-          <p className="text-sm text-slate-500 mt-4">
-            Roll number not found or no access to that email?{" "}
-            <button type="button" className="text-brand-600 font-semibold" onClick={() => setNotListed(true)}>I am not listed</button>
-          </p>
+          {ev.walkin ? (
+            <p className="text-sm text-slate-500 mt-4">
+              Not on the list?{" "}
+              <button type="button" className="text-brand-600 font-semibold" onClick={() => setNotListed(true)}>Register for this event</button>
+            </p>
+          ) : (
+            <p className="text-sm text-slate-500 mt-4">
+              Roll number not found or no access to that email?{" "}
+              <button type="button" className="text-brand-600 font-semibold" onClick={() => setNotListed(true)}>I am not listed</button>
+            </p>
+          )}
         </Card>
       ) : (
-        <NotListed code={code} user={user} onBack={() => setNotListed(false)} onSent={() => status.reload()} />
+        ev.walkin ? (
+          <WalkIn code={code} ev={ev} user={user} onBack={() => setNotListed(false)}
+                  onRoster={(r, rollNo) => { setRoll(rollNo); setSent(r); setStep("code"); setNotListed(false); }}
+                  onJoined={async (r) => { if (r.tokens?.access_token) tokens.set(r.tokens); await reload(); nav(`/wem/events/${r.event_id}`); }} />
+        ) : (
+          <NotListed code={code} user={user} onBack={() => setNotListed(false)} onSent={() => status.reload()} />
+        )
       )}
 
       {ev.schedule?.length > 0 && (
@@ -132,6 +147,76 @@ export default function Join() {
         </Card>
       )}
     </Shell>
+  );
+}
+
+function WalkIn({ code, ev, user, onBack, onRoster, onJoined }) {
+  const { busy, msg, run } = useAction();
+  const [f, setF] = useState({ roll_no: "", full_name: user?.full_name || "", branch: "", year: "", section: "", email: user?.email || "", phone: "" });
+  const [sent, setSent] = useState(null);
+  const [otp, setOtp] = useState("");
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const start = (e) => {
+    e.preventDefault();
+    run(async () => {
+      const body = { ...f, roll_no: f.roll_no.trim().toUpperCase(), year: f.year ? Number(f.year) : null,
+                     branch: f.branch || null, section: f.section || null };
+      const r = await wem.post(`/public/events/${code}/walkin/start`, body);
+      if (r.on_roster) onRoster(r, body.roll_no);   // already listed: the code went to the roster email
+      else setSent(r);
+      return r;
+    });
+  };
+  const verify = (e) => {
+    e.preventDefault();
+    run(async () => {
+      const r = await wem.post(`/public/events/${code}/walkin/verify`, { email: f.email.trim(), code: otp });
+      await onJoined(r);
+      return r;
+    });
+  };
+  if (sent) {
+    return (
+      <Card className="p-6 mb-5">
+        <h2 className="font-display font-semibold text-lg mb-1">Check your email</h2>
+        <form onSubmit={verify} className="space-y-3">
+          <p className="text-sm text-slate-600">We sent a 6-digit code to <b>{sent.sent_to}</b>. You are added to the event once you enter it.</p>
+          {sent.dev_code && <p className="text-xs text-amber-700">Dev code: {sent.dev_code}</p>}
+          <Field label="Code"><Input inputMode="numeric" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} required autoFocus /></Field>
+          <Button disabled={busy || otp.length !== 6} className="w-full"><ShieldCheck size={16} /> Verify and join</Button>
+          <button type="button" className="text-sm text-slate-500 w-full" onClick={() => { setSent(null); setOtp(""); }}>Change my details</button>
+        </form>
+        <Note msg={msg} />
+      </Card>
+    );
+  }
+  return (
+    <Card className="p-6 mb-5">
+      <h2 className="font-display font-semibold text-lg mb-1">Register for this event</h2>
+      <p className="text-sm text-slate-500 mb-4">Use your own email: the code and your certificate go there.</p>
+      <form onSubmit={start} className="grid gap-3 md:grid-cols-2">
+        <Field label="Roll number"><Input value={f.roll_no} onChange={set("roll_no")} required autoFocus /></Field>
+        <Field label="Full name (as on ID card)"><Input value={f.full_name} onChange={set("full_name")} required minLength={2} /></Field>
+        <Field label="Department">
+          {ev.departments?.length ? (
+            <select value={f.branch} onChange={set("branch")} required
+                    className="w-full rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm">
+              <option value="">Choose…</option>
+              {ev.departments.map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+          ) : <Input value={f.branch} onChange={set("branch")} placeholder="e.g. CSE" />}
+        </Field>
+        <Field label="Year"><Input type="number" min={1} max={6} value={f.year} onChange={set("year")} required /></Field>
+        <Field label="Section"><Input value={f.section} onChange={set("section")} /></Field>
+        <Field label="Email"><Input type="email" value={f.email} onChange={set("email")} required /></Field>
+        <Field label="Phone"><Input value={f.phone} onChange={set("phone")} required minLength={6} /></Field>
+        <div className="md:col-span-2 flex gap-2 items-center">
+          <Button disabled={busy}>Send code</Button>
+          <Button type="button" variant="ghost" onClick={onBack}>Back</Button>
+        </div>
+      </form>
+      <Note msg={msg} />
+    </Card>
   );
 }
 

@@ -2,8 +2,10 @@
 // college; at a college the Principal, Dean and college admin create any
 // activity, an HOD creates for their department and a cell chairperson
 // creates their cell's activities (these wait for the Principal's approval).
+// LARE outreach staff create for colleges without an MOU (/outreach); the
+// outreach page opens this form with ?new=<college id>.
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { CalendarDays, ClipboardCheck, Copy, MapPin, Plus, Users } from "lucide-react";
 import { api, wem } from "../../lib/api.js";
 import { useAuth } from "../../lib/auth.jsx";
@@ -18,7 +20,9 @@ export default function Events() {
   const isPlatform = (user?.roles || []).some((r) => PLATFORM.includes(r));
   const { data, err, loading, reload } = useLoad(() => wem.get("/events"));
   const cr = useLoad(() => wem.get("/me/creatable").catch(() => null));
-  const [creating, setCreating] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const preset = params.get("new") || "";
+  const [creating, setCreating] = useState(!!preset);
   const mine = cr.data?.colleges || [];
   const canCreate = isPlatform || mine.some((c) => c.types.length);
   const isHead = mine.some((c) => c.head);
@@ -39,7 +43,8 @@ export default function Events() {
           </div>
         }
       />
-      {creating && <CreateEvent cr={cr.data} onDone={() => { setCreating(false); reload(); }} />}
+      {creating && !cr.loading && <CreateEvent cr={cr.data} preset={preset} isPlatform={isPlatform}
+                                              onDone={() => { setCreating(false); if (preset) setParams({}); reload(); }} />}
       <ErrorBox err={err} />
       {loading ? <Loading /> : !data?.length ? (
         <EmptyState
@@ -100,19 +105,25 @@ export function ApprovalBadge({ a }) {
   return <span className={`text-xs font-semibold rounded-full px-2 py-0.5 ${tone}`}>{a.status === "pending" ? "Waiting for approval" : "Sent back"}</span>;
 }
 
-function CreateEvent({ cr, onDone }) {
+function CreateEvent({ cr, onDone, preset = "", isPlatform = false }) {
   const nav = useNavigate();
   const colleges = useLoad(() => api.colleges().catch(() => []));
+  // LARE admins also run the colleges without an MOU; those are not in the institution records.
+  const outreach = useLoad(() => (isPlatform ? wem.get("/outreach/colleges").catch(() => []) : Promise.resolve([])), [isPlatform]);
   const { busy, msg, run } = useAction();
   const [f, setF] = useState({
-    college_id: "", college_name: "", name: "", type: "workshop", branches: "",
+    college_id: preset, college_name: "", name: "", type: "workshop", branches: "",
     start_date: "", end_date: "", venue: "", description: "", code_prefix: "",
   });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const all = Array.isArray(colleges.data) ? colleges.data : colleges.data?.items || [];
+  const partners = Array.isArray(colleges.data) ? colleges.data : colleges.data?.items || [];
+  const noMou = (outreach.data || []).filter((c) => c.status === "outreach").map((c) => ({ id: c.id, name: `${c.name} (no MOU)` }));
+  const all = [...partners, ...noMou];
   const anyCollege = !cr || cr.any_college;
   const mine = (cr?.colleges || []).filter((c) => c.types.length);
-  const list = anyCollege ? all : mine.map((c) => ({ id: c.college_id, name: all.find((x) => x.id === c.college_id)?.name || c.college_id }));
+  const list = anyCollege ? all : mine.map((c) => ({
+    id: c.college_id, name: c.outreach ? `${c.name} (no MOU)` : all.find((x) => x.id === c.college_id)?.name || c.name || c.college_id,
+  }));
   const collegeId = f.college_id || (!anyCollege && mine.length === 1 ? mine[0].college_id : "");
   const rule = anyCollege ? null : mine.find((c) => c.college_id === collegeId) || null;
   const allowed = rule ? new Set(rule.types) : null;

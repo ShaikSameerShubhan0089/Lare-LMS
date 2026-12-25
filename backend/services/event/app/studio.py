@@ -51,7 +51,8 @@ def _staff_colleges(s: Session, user_id: str) -> set[str]:
 def access(s: Session, user_id: str, platform_roles, college_ids, college_id: str) -> dict:
     """{'brand': may edit the letterhead, 'all': may edit every poster}, or Forbidden."""
     roles = set(platform_roles or [])
-    if PLATFORM_ADMIN & roles:
+    from .core import runs_outreach
+    if PLATFORM_ADMIN & roles or runs_outreach(s, roles, college_id):
         return {"brand": True, "all": True, "lare": True}
     mine = college_id in (college_ids or [])
     if not ((mine and PRO_ROLES & roles) or college_id in _staff_colleges(s, user_id)):
@@ -66,6 +67,9 @@ def colleges(s: Session, user_id: str, platform_roles, college_ids) -> dict:
         return {"any_college": True, "colleges": []}
     ids = set(college_ids or []) if PRO_ROLES & roles else set()
     ids |= _staff_colleges(s, user_id)
+    if "outreach" in roles:
+        from .core import outreach_college_ids
+        ids |= outreach_college_ids(s)
     out = []
     for cid in sorted(ids):
         a = access(s, user_id, platform_roles, college_ids, cid)
@@ -77,6 +81,10 @@ def _college_name(s: Session, cid: str) -> str | None:
     b = s.execute(select(CollegeBrand).where(CollegeBrand.college_id == cid)).scalar_one_or_none()
     if b and b.college_name:
         return b.college_name
+    from .models import OutreachCollege
+    oc = s.get(OutreachCollege, cid)
+    if oc:
+        return oc.name
     return s.execute(select(Event.college_name).where(Event.college_id == cid, Event.college_name.is_not(None))
                      .order_by(Event.created_at.desc()).limit(1)).scalar_one_or_none()
 

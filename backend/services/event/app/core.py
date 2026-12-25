@@ -34,6 +34,10 @@ STAFF = {"admin", "hod", "event_coordinator", "trainer", "mentor", "judge",
 # Principal, Dean and college admin run the college: they create any activity,
 # approve what HODs and cell chairpersons create, and see every activity file.
 HEAD_ROLES = {"principal", "dean", "college_admin"}
+# LARE outreach staff run workshops at colleges that have not signed an MOU,
+# and only there (outreach.py). LARE admins run those colleges too.
+OUTREACH_ROLE = "outreach"
+OUTREACH_STAFF = PLATFORM_ADMIN | {OUTREACH_ROLE}
 
 STATES = ["draft", "registration_open", "teams_locked", "projects_open", "in_progress",
           "submission_open", "judging", "results_published", "closed"]
@@ -305,6 +309,39 @@ class Ctx:
         return self.is_admin
 
 
+def outreach_college_ids(s: Session) -> set[str]:
+    """Colleges without an MOU where LARE runs workshops (not yet converted)."""
+    from .models import OutreachCollege
+    return set(s.execute(select(OutreachCollege.id).where(OutreachCollege.status == "outreach")).scalars())
+
+
+def is_outreach_college(s: Session, college_id: str | None) -> bool:
+    from .models import OutreachCollege
+    oc = s.get(OutreachCollege, college_id) if college_id else None
+    return bool(oc and oc.status == "outreach")
+
+
+def runs_outreach(s: Session, platform_roles, college_id: str | None) -> bool:
+    """An outreach person, at a college without an MOU: they act as LARE does."""
+    return OUTREACH_ROLE in set(platform_roles or []) and is_outreach_college(s, college_id)
+
+
+def branches_of(s: Session, college_id: str) -> list[dict] | None:
+    """The college's departments: from the institution records, or for a college
+    without an MOU from its outreach record (ids are stable, so the partner
+    college gets the same department ids when the MOU is signed)."""
+    from .models import OutreachCollege
+    oc = s.get(OutreachCollege, college_id)
+    if oc:
+        return [{"id": outreach_branch_id(oc.id, d), "code": d, "name": d} for d in oc.departments or []]
+    from . import clients
+    return clients.college_branches(college_id)
+
+
+def outreach_branch_id(college_id: str, dept: str) -> str:
+    return f"{college_id[:24]}-{re.sub(r'[^a-z0-9]', '', dept.lower())[:10]}"
+
+
 def get_event(s: Session, event_id: str) -> Event:
     ev = s.get(Event, event_id)
     if not ev or ev.deleted_at:
@@ -352,6 +389,8 @@ def build_ctx(s: Session, event_id: str, user_id: str, platform_roles: list[str]
     if c.is_super:
         c.roles.add("admin")
         c.roles.add("super")
+    elif runs_outreach(s, platform_roles, ev.college_id):
+        c.roles.add("admin")
     for (role,) in s.execute(select(EventRole.role).where(
             EventRole.event_id == ev.id, EventRole.user_id == user_id)):
         c.roles.add(role)

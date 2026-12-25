@@ -47,6 +47,7 @@ import {
   FileCheck2,
   Timer,
   Palette,
+  Handshake,
   PanelLeftClose,
   PanelLeftOpen,
   X,
@@ -55,6 +56,7 @@ import { BrandTile } from "../ui/Brand.jsx";
 import { Badge } from "../ui/primitives.jsx";
 import { useAuth } from "../../lib/auth.jsx";
 import { getTheme, toggleTheme } from "../../lib/theme.js";
+import { OUTREACH_ONLY_PATHS, useOutreach } from "../../lib/outreach.js";
 
 const RECRUITER_ROLES = ["recruiter", "company_admin", "super_admin"];
 const STAFF_ROLES = ["super_admin", "company_admin", "college_admin", "trainer"];
@@ -67,7 +69,7 @@ const ANALYTICS_ROLES = ["super_admin", "company_admin", "college_admin",
 const CONTENT_AUTHOR_ROLES = ["super_admin", "company_admin", "college_admin", "trainer", "faculty", "hod"];
 const STUDENT = ["student"];
 // Poster Studio: LARE and college staff, never students.
-const STUDIO_ROLES = [...PLATFORM_ADMIN, "principal", "dean", "college_admin", "hod", "tpo", "faculty", "trainer"];
+const STUDIO_ROLES = [...PLATFORM_ADMIN, "principal", "dean", "college_admin", "hod", "tpo", "faculty", "trainer", "outreach"];
 const ACADEMIC_STAFF = ["super_admin", "company_admin", "college_admin", "principal", "dean", "hod", "faculty", "trainer"];
 const INNOVATION_STAFF = ["super_admin", "company_admin", "college_admin", "principal", "dean", "hod", "faculty", "tpo"];
 const RESEARCH_GUIDES = ["super_admin", "company_admin", "college_admin", "principal", "dean", "hod", "faculty", "trainer", "tpo"];
@@ -199,6 +201,22 @@ function visibleItems(items, roles) {
   return items.filter((it) => !it.roles || roles.some((r) => it.roles.includes(r)));
 }
 
+// Colleges without an MOU: LARE outreach staff get their own section; the
+// college's people (and its students) see only the workshop pages.
+function outreachNav(cfg, scope, roles) {
+  if (cfg.key !== "lms" || !scope) return cfg;
+  if (scope.outreach_only) {
+    const items = cfg.items.filter((it) => OUTREACH_ONLY_PATHS.includes(it.to));
+    const staff = roles.some((r) => r !== "student");
+    return { ...cfg, items: staff ? [...items, { to: "/outreach", icon: Handshake, label: "Our college" }] : items, sections: [] };
+  }
+  if (scope.outreach_staff) {
+    return { ...cfg, sections: [{ title: "Outreach", roles: ["super_admin", "company_admin", "outreach"],
+      items: [{ to: "/outreach", icon: Handshake, label: "Colleges without MOU", end: true }] }, ...cfg.sections] };
+  }
+  return cfg;
+}
+
 // Sidebar item. Expanded: icon + label on a glass plate, gold rail when active.
 // Collapsed (desktop rail): icon only, centred, label as a tooltip.
 const linkClass = (collapsed) => ({ isActive }) =>
@@ -223,8 +241,9 @@ function NavItem({ item, collapsed, onClick }) {
 }
 
 export function AppShell({ children, product = "lms" }) {
-  const cfg = PRODUCTS[product] || PRODUCTS.lms;
   const { user, logout } = useAuth();
+  const outreach = useOutreach(product === "lms" ? user : null);
+  const cfg = outreachNav(PRODUCTS[product] || PRODUCTS.lms, outreach, user?.roles || []);
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
   const [rail, setRail] = useState(() => localStorage.getItem(RAIL_KEY) === "1");

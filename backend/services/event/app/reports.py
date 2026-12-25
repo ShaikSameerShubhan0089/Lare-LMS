@@ -56,8 +56,8 @@ def _sessions(s: Session, ev: Event) -> list[EventSession]:
 
 # ---------------------------------------------------------------- dashboards
 def dashboard(s: Session, c: Ctx) -> dict:
-    """FR-ADM-1 / HOD dashboard (§2.1)."""
-    c.require("admin", "hod", "event_coordinator")
+    """FR-ADM-1 / HOD dashboard (§2.1). The Principal / Dean and the IQAC read it too."""
+    c.require("admin", "hod", "event_coordinator", "head", "iqac")
     ev = c.event
     enrol = dict(s.execute(select(Enrollment.status, func.count(Enrollment.id)).where(
         Enrollment.event_id == ev.id).group_by(Enrollment.status)).all())

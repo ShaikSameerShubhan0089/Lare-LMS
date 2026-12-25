@@ -74,6 +74,15 @@ def create_college():
         return created(_svc().college_out(c))
 
 
+@bp.post("/lms/v1/internal/colleges/adopt")
+@require_roles("super_admin")
+def adopt_college():
+    """Called by the events service when a college without an MOU signs it."""
+    with _db().session() as s:
+        c = _svc().adopt_college(s, request.get_json(silent=True) or {})
+        return created(_svc().college_out(c))
+
+
 @bp.get("/lms/v1/colleges")
 @require_roles(*READ)
 def list_colleges():

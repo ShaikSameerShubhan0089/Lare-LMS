@@ -78,6 +78,44 @@ class CollegeStaff(_Stamped, Base):
     # and whether they are the IQAC coordinator (activity_types.CELLS).
     cells: Mapped[list | None] = mapped_column(JSON, default=list)
     is_iqac: Mapped[bool | None] = mapped_column(Boolean, default=False)
+    # Principal or Dean of a college without an MOU (outreach); they sign in
+    # with that role. Partner colleges get their heads from User Management.
+    head_role: Mapped[str | None] = mapped_column(String(16))
+
+
+# ---------------------------------------------------------------- outreach
+class OutreachCollege(_Stamped, Base):
+    """A college that has not signed the MOU, where LARE runs workshops in the
+    LMS. Its id is the college_id used by its events, staff and letterhead, so
+    when the MOU is signed the partner college is created with the same id and
+    everything carries over."""
+    __tablename__ = "outreach_colleges"
+    name: Mapped[str] = mapped_column(String(255))
+    short_name: Mapped[str | None] = mapped_column(String(32))
+    address: Mapped[str | None] = mapped_column(String(512))
+    city: Mapped[str | None] = mapped_column(String(128))
+    state: Mapped[str | None] = mapped_column(String(64))
+    website: Mapped[str | None] = mapped_column(String(255))
+    # Departments as the college names them, e.g. ["CSE", "ECE", "MECH"].
+    departments: Mapped[list | None] = mapped_column(JSON, default=list)
+    notes: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="outreach")   # outreach | converted
+    created_by: Mapped[str] = mapped_column(String(64))
+    converted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    converted_by: Mapped[str | None] = mapped_column(String(64))
+    mou_ref: Mapped[str | None] = mapped_column(String(128))
+
+
+class WalkinOtp(_Stamped, Base):
+    """A walk-in student's self-registration, held until they prove the email."""
+    __tablename__ = "walkin_otps"
+    event_id: Mapped[str] = mapped_column(String(36), index=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    code_hash: Mapped[str] = mapped_column(String(128))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 # ---------------------------------------------------------------- events

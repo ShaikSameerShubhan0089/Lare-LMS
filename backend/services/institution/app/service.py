@@ -45,6 +45,27 @@ class InstitutionService:
         s.flush()
         return c
 
+    def adopt_college(self, s: Session, data: dict) -> College:
+        """A college that ran LARE workshops without an MOU signs it: create the
+        partner college with the id its events, staff and letterhead already
+        use, and its departments with the ids its staff are bound to."""
+        cid = str(data.get("id") or "").strip()
+        name = str(data.get("name") or "").strip()
+        if not cid or len(name) < 2:
+            raise BadRequest("id and name are required", code="validation_error")
+        if s.get(College, cid):
+            raise Conflict("This college already exists", code="college_exists")
+        c = College(id=cid, name=name[:255], address=data.get("address"), mou_ref=data.get("mou_ref"))
+        s.add(c)
+        s.flush()
+        for b in data.get("branches") or []:
+            code = str(b.get("code") or b.get("name") or "").strip()[:32]
+            if code:
+                s.add(Branch(id=str(b.get("id") or new_id())[:64], college_id=cid,
+                             name=str(b.get("name") or code)[:128], code=code))
+        s.flush()
+        return c
+
     def get_college(self, s: Session, cid: str) -> College:
         c = s.get(College, cid)
         if not c:
